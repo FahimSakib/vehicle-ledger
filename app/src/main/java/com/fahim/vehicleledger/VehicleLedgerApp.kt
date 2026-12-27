@@ -3,6 +3,7 @@ package com.fahim.vehicleledger
 import android.app.Application
 import com.fahim.vehicleledger.data.LedgerRepository
 import com.fahim.vehicleledger.data.PreferencesRepository
+import com.fahim.vehicleledger.data.backup.BackupManager
 import com.fahim.vehicleledger.data.local.LedgerDatabase
 import com.fahim.vehicleledger.data.update.UpdateChecker
 
@@ -18,6 +19,9 @@ class AppContainer(application: Application) {
     }
     val updateChecker: UpdateChecker by lazy {
         UpdateChecker(application)
+    }
+    val backupManager: BackupManager by lazy {
+        BackupManager(application, database)
     }
 }
 

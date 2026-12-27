@@ -57,7 +57,7 @@ fun HomeScreen(
     archivedCount: Int,
     onToggleLanguage: () -> Unit,
     onOpenArchive: () -> Unit,
-    onOpenUpdates: () -> Unit,
+    onOpenSettings: () -> Unit,
     onAddVehicle: () -> Unit,
     onOpenVehicle: (Long) -> Unit,
     onArchiveVehicle: (Long) -> Unit
@@ -105,28 +105,28 @@ fun HomeScreen(
                             onClick = onToggleLanguage
                         )
 
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .border(1.dp, c.border, RoundedCornerShape(999.dp))
-                                .clickable(onClick = onOpenUpdates),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = LedgerIcons.Download,
-                                contentDescription = strings.updateTitle,
-                                tint = c.ink,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-
                         ArchiveHeaderButton(
                             count = archivedCount,
                             label = strings.archiveTitle,
                             strings = strings,
                             onClick = onOpenArchive
                         )
+
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .border(1.dp, c.border, RoundedCornerShape(999.dp))
+                                .clickable(onClick = onOpenSettings),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = LedgerIcons.Settings,
+                                contentDescription = strings.settingsTitle,
+                                tint = c.ink,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
 

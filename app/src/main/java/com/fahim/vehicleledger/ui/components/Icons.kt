@@ -178,4 +178,55 @@ object LedgerIcons {
             }
         }.build()
     }
+
+    val Upload: ImageVector by lazy {
+        ImageVector.Builder("Upload", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12f, 15f); lineTo(12f, 4f)
+                moveTo(7.5f, 8.5f); lineTo(12f, 4f); lineTo(16.5f, 8.5f)
+                moveTo(5f, 19f); lineTo(19f, 19f)
+            }
+        }.build()
+    }
+
+    val Share: ImageVector by lazy {
+        ImageVector.Builder("Share", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f) {
+                moveTo(18f, 3.5f); arcTo(2.5f, 2.5f, 0f, true, true, 17.99f, 3.5f); close()
+                moveTo(6f, 9.5f); arcTo(2.5f, 2.5f, 0f, true, true, 5.99f, 9.5f); close()
+                moveTo(18f, 15.5f); arcTo(2.5f, 2.5f, 0f, true, true, 17.99f, 15.5f); close()
+            }
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round
+            ) {
+                moveTo(8.2f, 10.8f); lineTo(15.8f, 7.2f)
+                moveTo(8.2f, 13.2f); lineTo(15.8f, 16.8f)
+            }
+        }.build()
+    }
+
+    val Settings: ImageVector by lazy {
+        ImageVector.Builder("Settings", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4f, 7f); lineTo(10f, 7f)
+                moveTo(14f, 7f); lineTo(20f, 7f)
+                moveTo(4f, 17f); lineTo(8f, 17f)
+                moveTo(12f, 17f); lineTo(20f, 17f)
+                moveTo(12f, 5f); arcTo(2f, 2f, 0f, true, true, 11.99f, 5f); close()
+                moveTo(10f, 15f); arcTo(2f, 2f, 0f, true, true, 9.99f, 15f); close()
+            }
+        }.build()
+    }
 }

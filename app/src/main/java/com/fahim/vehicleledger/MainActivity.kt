@@ -28,6 +28,7 @@ import com.fahim.vehicleledger.ui.LedgerViewModel
 import com.fahim.vehicleledger.ui.i18n.stringsFor
 import com.fahim.vehicleledger.ui.screens.ArchiveScreen
 import com.fahim.vehicleledger.ui.screens.HomeScreen
+import com.fahim.vehicleledger.ui.screens.SettingsScreen
 import com.fahim.vehicleledger.ui.screens.UpdateDialog
 import com.fahim.vehicleledger.ui.screens.VehicleFormDialog
 import com.fahim.vehicleledger.ui.screens.VehicleSheetScreen
@@ -37,6 +38,7 @@ import com.fahim.vehicleledger.ui.theme.VehicleLedgerTheme
 private enum class Route {
     HOME,
     ARCHIVE,
+    SETTINGS,
     SHEET
 }
 
@@ -51,7 +53,8 @@ class MainActivity : ComponentActivity() {
                     factory = LedgerViewModel.Factory(
                         ledgerRepo = container.ledgerRepository,
                         prefsRepo = container.preferencesRepository,
-                        updateChecker = container.updateChecker
+                        updateChecker = container.updateChecker,
+                        backupManager = container.backupManager
                     )
                 )
                 VehicleLedgerRoot(vm)
@@ -69,6 +72,8 @@ private fun VehicleLedgerRoot(vm: LedgerViewModel) {
     val archivedCount by vm.archivedCount.collectAsState()
     val today by vm.today.collectAsState()
     val updateState by vm.updateState.collectAsState()
+    val backupStatus by vm.backupStatus.collectAsState()
+    val pendingImport by vm.pendingImport.collectAsState()
 
     var currentRoute by rememberSaveable { mutableStateOf(Route.HOME) }
     var selectedVehicleId by rememberSaveable { mutableStateOf(-1L) }
@@ -120,7 +125,7 @@ private fun VehicleLedgerRoot(vm: LedgerViewModel) {
                             archivedCount = archivedCount,
                             onToggleLanguage = vm::toggleLanguage,
                             onOpenArchive = { currentRoute = Route.ARCHIVE },
-                            onOpenUpdates = { showUpdateDialog = true },
+                            onOpenSettings = { currentRoute = Route.SETTINGS },
                             onAddVehicle = { showAddDialog = true },
                             onOpenVehicle = { id ->
                                 selectedVehicleId = id
@@ -137,6 +142,25 @@ private fun VehicleLedgerRoot(vm: LedgerViewModel) {
                             onBack = { currentRoute = Route.HOME },
                             onRestore = vm::restoreVehicle,
                             onDeletePermanently = vm::deleteVehiclePermanently
+                        )
+                    }
+
+                    Route.SETTINGS -> {
+                        SettingsScreen(
+                            strings = strings,
+                            currentLanguage = language,
+                            backupStatus = backupStatus,
+                            pendingImport = pendingImport,
+                            suggestedFileName = vm.suggestedBackupFileName(),
+                            onBack = { currentRoute = Route.HOME },
+                            onToggleLanguage = vm::toggleLanguage,
+                            onOpenUpdates = { showUpdateDialog = true },
+                            onExportToUri = vm::exportBackupToUri,
+                            onShareBackup = vm::shareBackup,
+                            onPickImportUri = vm::prepareImportFromUri,
+                            onConfirmImport = vm::confirmImport,
+                            onCancelImport = vm::cancelImport,
+                            onClearBackupStatus = vm::clearBackupStatus
                         )
                     }
 

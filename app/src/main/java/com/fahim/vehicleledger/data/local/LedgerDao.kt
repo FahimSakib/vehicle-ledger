@@ -113,4 +113,16 @@ interface LedgerDao {
 
     @Query("DELETE FROM daily_entries WHERE vehicle_id = :vehicleId AND date_epoch_day = :dateEpochDay")
     suspend fun deleteEntry(vehicleId: Long, dateEpochDay: Long)
+
+    @Query("SELECT * FROM vehicles ORDER BY created_at_millis ASC, id ASC")
+    suspend fun getAllVehiclesOnce(): List<VehicleEntity>
+
+    @Query("SELECT * FROM daily_entries ORDER BY vehicle_id ASC, date_epoch_day ASC")
+    suspend fun getAllEntriesOnce(): List<DailyEntryEntity>
+
+    @Query("DELETE FROM vehicles")
+    suspend fun deleteAllVehicles()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEntriesBulk(entries: List<DailyEntryEntity>)
 }

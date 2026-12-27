@@ -1,11 +1,14 @@
 package com.fahim.vehicleledger.ui
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.fahim.vehicleledger.data.AppLanguage
 import com.fahim.vehicleledger.data.LedgerRepository
 import com.fahim.vehicleledger.data.PreferencesRepository
+import com.fahim.vehicleledger.data.backup.BackupManager
+import com.fahim.vehicleledger.data.backup.ParsedBackup
 import com.fahim.vehicleledger.data.local.DailyEntryEntity
 import com.fahim.vehicleledger.data.local.VehicleSummaryRow
 import com.fahim.vehicleledger.data.update.ReleaseInfo
@@ -25,11 +28,104 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
+sealed interface BackupStatus {
+    data object Idle : BackupStatus
+    data object Busy : BackupStatus
+    data object Saved : BackupStatus
+    data object Restored : BackupStatus
+    data class Error(val message: String) : BackupStatus
+}
+
 class LedgerViewModel(
     private val ledgerRepo: LedgerRepository,
     private val prefsRepo: PreferencesRepository,
-    private val updateChecker: UpdateChecker
+    private val updateChecker: UpdateChecker,
+    private val backupManager: BackupManager
 ) : ViewModel() {
+
+    private val _backupStatus = MutableStateFlow<BackupStatus>(BackupStatus.Idle)
+    val backupStatus: StateFlow<BackupStatus> = _backupStatus.asStateFlow()
+
+    private val _pendingImport = MutableStateFlow<ParsedBackup?>(null)
+    val pendingImport: StateFlow<ParsedBackup?> = _pendingImport.asStateFlow()
+
+    fun suggestedBackupFileName(): String = backupManager.suggestedFileName()
+
+    fun exportBackupToUri(uri: Uri) {
+        _backupStatus.value = BackupStatus.Busy
+        viewModelScope.launch {
+            try {
+                flushAllPendingSavesNow()
+                backupManager.writeBackupToUri(uri, language.value.code)
+                _backupStatus.value = BackupStatus.Saved
+            } catch (e: Exception) {
+                _backupStatus.value = BackupStatus.Error(e.localizedMessage ?: "Export error")
+            }
+        }
+    }
+
+    fun shareBackup() {
+        _backupStatus.value = BackupStatus.Busy
+        viewModelScope.launch {
+            try {
+                flushAllPendingSavesNow()
+                backupManager.shareBackup(language.value.code)
+                _backupStatus.value = BackupStatus.Idle
+            } catch (e: Exception) {
+                _backupStatus.value = BackupStatus.Error(e.localizedMessage ?: "Share error")
+            }
+        }
+    }
+
+    fun prepareImportFromUri(uri: Uri) {
+        _backupStatus.value = BackupStatus.Busy
+        viewModelScope.launch {
+            try {
+                val parsed = backupManager.parseBackupFromUri(uri)
+                _pendingImport.value = parsed
+                _backupStatus.value = BackupStatus.Idle
+            } catch (e: Exception) {
+                _backupStatus.value = BackupStatus.Error(e.localizedMessage ?: "Invalid backup file")
+            }
+        }
+    }
+
+    fun confirmImport(replaceAll: Boolean) {
+        val backup = _pendingImport.value ?: return
+        _pendingImport.value = null
+        _backupStatus.value = BackupStatus.Busy
+        viewModelScope.launch {
+            try {
+                flushAllPendingSavesNow()
+                backupManager.restoreBackup(backup, replaceAll = replaceAll)
+                backup.languageCode?.let { code ->
+                    prefsRepo.setLanguage(AppLanguage.fromCode(code))
+                }
+                _backupStatus.value = BackupStatus.Restored
+            } catch (e: Exception) {
+                _backupStatus.value = BackupStatus.Error(e.localizedMessage ?: "Import error")
+            }
+        }
+    }
+
+    fun cancelImport() {
+        _pendingImport.value = null
+    }
+
+    fun clearBackupStatus() {
+        _backupStatus.value = BackupStatus.Idle
+    }
+
+    private suspend fun flushAllPendingSavesNow() {
+        val snapshot = pendingValues.values.toList()
+        if (snapshot.isEmpty()) return
+        pendingJobs.values.forEach { it.cancel() }
+        pendingJobs.clear()
+        pendingValues.clear()
+        for (item in snapshot) {
+            ledgerRepo.saveDailyEntry(item.vehicleId, item.dateEpochDay, item.cost, item.income)
+        }
+    }
 
     private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
@@ -262,11 +358,12 @@ class LedgerViewModel(
     class Factory(
         private val ledgerRepo: LedgerRepository,
         private val prefsRepo: PreferencesRepository,
-        private val updateChecker: UpdateChecker
+        private val updateChecker: UpdateChecker,
+        private val backupManager: BackupManager
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return LedgerViewModel(ledgerRepo, prefsRepo, updateChecker) as T
+            return LedgerViewModel(ledgerRepo, prefsRepo, updateChecker, backupManager) as T
         }
     }
 }
