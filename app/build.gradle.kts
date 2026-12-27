@@ -16,8 +16,8 @@ android {
         applicationId = "com.fahim.vehicleledger"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 1
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.0.1"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 2
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.0.2"
 
         buildConfigField("String", "GITHUB_REPO", "\"FahimSakib/vehicle-ledger\"")
 

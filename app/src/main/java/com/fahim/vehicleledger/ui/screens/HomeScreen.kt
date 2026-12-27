@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -25,7 +26,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +66,7 @@ fun HomeScreen(
     val totalCost = vehicles.sumOf { it.totalCost }
     val totalIncome = vehicles.sumOf { it.totalIncome }
     val totalNet = totalIncome - totalCost
+    var pendingArchive by remember { mutableStateOf<VehicleSummaryRow?>(null) }
 
     Scaffold(
         containerColor = c.background,
@@ -221,11 +228,83 @@ fun HomeScreen(
                         strings = strings,
                         vehicle = vehicle,
                         onOpen = { onOpenVehicle(vehicle.id) },
-                        onArchive = { onArchiveVehicle(vehicle.id) }
+                        onArchive = { pendingArchive = vehicle }
                     )
                 }
             }
         }
+    }
+
+    pendingArchive?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingArchive = null },
+            containerColor = c.cardSurface,
+            titleContentColor = c.ink,
+            textContentColor = c.inkSecondary,
+            title = {
+                Text(
+                    text = strings.archiveDialogTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.wellSurface)
+                            .border(1.dp, c.border, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Column {
+                            Text(
+                                text = target.name,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = c.ink,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                            Text(
+                                text = target.tokenNumber,
+                                style = MaterialTheme.typography.labelMedium.copy(color = c.muted)
+                            )
+                        }
+                    }
+                    Text(
+                        text = strings.archiveDialogBody,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = c.muted)
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingArchive = null }) {
+                    Text(
+                        text = strings.cancel,
+                        color = c.inkSecondary,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onArchiveVehicle(target.id)
+                        pendingArchive = null
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.primary,
+                        contentColor = c.onPrimary
+                    )
+                ) {
+                    Text(
+                        text = strings.archive,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        )
     }
 }
 

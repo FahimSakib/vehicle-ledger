@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -64,6 +66,7 @@ import com.fahim.vehicleledger.ui.components.LedgerSummaryBar
 import com.fahim.vehicleledger.ui.i18n.AppStrings
 import com.fahim.vehicleledger.ui.theme.DuskThemeTokens
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.withFrameNanos
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -163,9 +166,12 @@ fun VehicleSheetScreen(
 
     val listState = rememberLazyListState()
     var didInitialScroll by remember(vehicle.id) { mutableStateOf(false) }
+    var selectedEpochDay by remember(vehicle.id, today) { mutableStateOf(today.toEpochDay()) }
+    var pendingFocusToday by remember(vehicle.id) { mutableStateOf(false) }
 
     LaunchedEffect(vehicle.id, todayIndex) {
         if (!didInitialScroll && todayIndex >= 0) {
+            selectedEpochDay = today.toEpochDay()
             val target = (todayIndex - 2).coerceAtLeast(0)
             listState.scrollToItem(target)
             didInitialScroll = true
@@ -308,8 +314,11 @@ fun VehicleSheetScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .border(1.dp, c.border, RoundedCornerShape(999.dp))
+                        .background(if (selectedEpochDay == today.toEpochDay()) c.badgeBg else Color.Transparent)
+                        .border(1.dp, if (selectedEpochDay == today.toEpochDay()) c.primary else c.border, RoundedCornerShape(999.dp))
                         .clickable {
+                            selectedEpochDay = today.toEpochDay()
+                            pendingFocusToday = true
                             coroutineScope.launch {
                                 listState.animateScrollToItem((todayIndex - 2).coerceAtLeast(0))
                             }
@@ -321,13 +330,13 @@ fun VehicleSheetScreen(
                     Icon(
                         imageVector = LedgerIcons.Target,
                         contentDescription = null,
-                        tint = c.ink,
+                        tint = if (selectedEpochDay == today.toEpochDay()) c.primary else c.ink,
                         modifier = Modifier.size(12.dp)
                     )
                     Text(
                         text = strings.today,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = c.ink,
+                            color = if (selectedEpochDay == today.toEpochDay()) c.primary else c.ink,
                             fontWeight = FontWeight.SemiBold
                         )
                     )
@@ -367,17 +376,22 @@ fun VehicleSheetScreen(
                     }
 
                     is SheetItem.EntryRow -> {
+                        val epochDay = item.row.date.toEpochDay()
                         ExcelEntryRow(
                             strings = strings,
                             row = item.row,
+                            isSelected = selectedEpochDay == epochDay,
+                            requestFocusOnCost = item.row.isToday && pendingFocusToday,
+                            onFocusHandled = { pendingFocusToday = false },
+                            onSelect = { selectedEpochDay = epochDay },
                             onCostChange = { newCost ->
-                                onCostChanged(item.row.date.toEpochDay(), newCost, item.row.income)
+                                onCostChanged(epochDay, newCost, item.row.income)
                             },
                             onIncomeChange = { newIncome ->
-                                onIncomeChanged(item.row.date.toEpochDay(), newIncome, item.row.cost)
+                                onIncomeChanged(epochDay, newIncome, item.row.cost)
                             },
                             onBlur = {
-                                onCellFocusLost(item.row.date.toEpochDay())
+                                onCellFocusLost(epochDay)
                             }
                         )
                     }
@@ -521,33 +535,75 @@ private fun SheetColumnHeader(strings: AppStrings) {
 private fun ExcelEntryRow(
     strings: AppStrings,
     row: DayRow,
+    isSelected: Boolean,
+    requestFocusOnCost: Boolean,
+    onFocusHandled: () -> Unit,
+    onSelect: () -> Unit,
     onCostChange: (Long) -> Unit,
     onIncomeChange: (Long) -> Unit,
     onBlur: () -> Unit
 ) {
     val c = DuskThemeTokens.colors
-    val rowBg = if (row.isToday) c.todayWash else c.cardSurface
-    val dateBg = if (row.isToday) c.todayWash else c.cardInset
+    val rowBg = when {
+        row.isToday -> c.todayWash
+        isSelected -> c.primary.copy(alpha = 0.08f)
+        else -> c.cardSurface
+    }
+    val dateBg = when {
+        row.isToday -> c.todayWash
+        isSelected -> c.primary.copy(alpha = 0.08f)
+        else -> c.cardInset
+    }
+    val costFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(requestFocusOnCost) {
+        if (requestFocusOnCost) {
+            withFrameNanos { }
+            runCatching { costFocusRequester.requestFocus() }
+            onFocusHandled()
+        }
+    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(46.dp)
             .background(rowBg)
+            .clickable(onClick = {
+                onSelect()
+                runCatching { costFocusRequester.requestFocus() }
+            })
             .drawBehind {
-                if (row.isToday) {
+                if (row.isToday || isSelected) {
                     drawRect(
                         color = c.todayRail,
                         topLeft = Offset.Zero,
-                        size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)
+                        size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)
                     )
                 }
-                drawLine(
-                    color = c.border,
-                    start = Offset(0f, size.height - 0.5f),
-                    end = Offset(size.width, size.height - 0.5f),
-                    strokeWidth = 1.dp.toPx()
-                )
+                if (row.isToday) {
+                    // Crisp top + bottom selection ring so Today stands out clearly on OLED dark screens
+                    val ringColor = c.primary.copy(alpha = 0.72f)
+                    drawLine(
+                        color = ringColor,
+                        start = Offset(0f, 0.5f),
+                        end = Offset(size.width, 0.5f),
+                        strokeWidth = 1.2.dp.toPx()
+                    )
+                    drawLine(
+                        color = ringColor,
+                        start = Offset(0f, size.height - 0.5f),
+                        end = Offset(size.width, size.height - 0.5f),
+                        strokeWidth = 1.2.dp.toPx()
+                    )
+                } else {
+                    drawLine(
+                        color = c.border,
+                        start = Offset(0f, size.height - 0.5f),
+                        end = Offset(size.width, size.height - 0.5f),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
             },
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -565,8 +621,8 @@ private fun ExcelEntryRow(
                 text = strings.formatDayShort(row.date),
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 13.sp,
-                    color = if (row.isToday) c.ink else c.muted,
-                    fontWeight = if (row.isToday) FontWeight.Bold else FontWeight.Medium,
+                    color = if (row.isToday || isSelected) c.ink else c.muted,
+                    fontWeight = if (row.isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
                     fontFeatureSettings = "tnum"
                 ),
                 maxLines = 1
@@ -599,8 +655,10 @@ private fun ExcelEntryRow(
             amount = row.cost,
             accentColor = c.cost,
             imeAction = ImeAction.Next,
+            onFocused = onSelect,
             onAmountChange = onCostChange,
             onBlur = onBlur,
+            focusRequester = costFocusRequester,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
@@ -614,8 +672,10 @@ private fun ExcelEntryRow(
             amount = row.income,
             accentColor = c.income,
             imeAction = ImeAction.Done,
+            onFocused = onSelect,
             onAmountChange = onIncomeChange,
             onBlur = onBlur,
+            focusRequester = null,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
@@ -629,8 +689,10 @@ private fun AmountCell(
     amount: Long,
     accentColor: Color,
     imeAction: ImeAction,
+    onFocused: () -> Unit,
     onAmountChange: (Long) -> Unit,
     onBlur: () -> Unit,
+    focusRequester: FocusRequester?,
     modifier: Modifier = Modifier
 ) {
     val c = DuskThemeTokens.colors
@@ -684,9 +746,11 @@ private fun AmountCell(
             cursorBrush = SolidColor(c.primary),
             modifier = Modifier
                 .fillMaxWidth()
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
                 .onFocusChanged { focusState ->
                     val gained = focusState.isFocused
                     if (!isFocused && gained) {
+                        onFocused()
                         // Switch to clean ASCII digits once on focus for effortless editing
                         val raw = if (amount > 0L) amount.toString() else ""
                         fieldValue = TextFieldValue(raw, TextRange(raw.length))
