@@ -30,6 +30,7 @@ android {
         if (hasReleaseKeystore) {
             create("release") {
                 storeFile = file(releaseKeystorePath!!)
+                storeType = "PKCS12"
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
