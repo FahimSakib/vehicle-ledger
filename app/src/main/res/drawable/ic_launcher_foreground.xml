@@ -4,30 +4,85 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#141720"
-        android:pathData="M0,0h108v108h-108z" />
-    <!-- Outer ledger frame -->
-    <path
-        android:fillColor="#1F2432"
-        android:strokeColor="#B0B8F8"
-        android:strokeWidth="3"
-        android:pathData="M30,24h48c3.3,0 6,2.7 6,6v48c0,3.3 -2.7,6 -6,6h-48c-3.3,0 -6,-2.7 -6,-6v-48c0,-3.3 2.7,-6 6,-6z" />
-    <!-- Horizontal ledger lines -->
-    <path
-        android:strokeColor="#959EB4"
-        android:strokeWidth="2.5"
-        android:strokeLineCap="round"
-        android:pathData="M34,42h40M34,56h40M34,70h40" />
-    <!-- Cost (apricot) and Income (periwinkle) column accents -->
-    <path
-        android:strokeColor="#F2B880"
-        android:strokeWidth="3.5"
-        android:strokeLineCap="round"
-        android:pathData="M50,42h8M50,56h6" />
-    <path
-        android:strokeColor="#B0B8F8"
-        android:strokeWidth="3.5"
-        android:strokeLineCap="round"
-        android:pathData="M65,42h9M65,56h9M65,70h9" />
+    <!-- B4 Tally: forward-canted three-wheeler profile with trailing Cost/Income tally rows.
+         Scaled to fit cleanly inside Android's 66dp circle adaptive safe zone without clipping. -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54.5"
+        android:scaleX="0.82"
+        android:scaleY="0.82">
+
+        <!-- Trailing ledger tally lines behind roof (rows + motion) -->
+        <path
+            android:pathData="M23,36L31,36"
+            android:strokeColor="#F2B880"
+            android:strokeWidth="3.4"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M21,45L30,45"
+            android:strokeColor="#B0B8F8"
+            android:strokeWidth="3.4"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M24,54L29,54"
+            android:strokeColor="#959EB4"
+            android:strokeWidth="3.4"
+            android:strokeLineCap="round" />
+
+        <!-- Forward-canted BD CNG side body -->
+        <path
+            android:fillColor="#1F2432"
+            android:pathData="M35,64L35,44C35,34 43,30 56,30L66,30C70.5,30 73,34 75,42L77.5,51L85.5,55L85.5,64Z"
+            android:strokeColor="#B0B8F8"
+            android:strokeWidth="3.2"
+            android:strokeLineJoin="round" />
+
+        <!-- Open passenger cabin cutout -->
+        <path
+            android:fillColor="#141720"
+            android:pathData="M41,42C41,37.5 44,36 49,36L58,36L58,54L41,54Z"
+            android:strokeColor="#B0B8F8"
+            android:strokeWidth="2.1"
+            android:strokeLineJoin="round" />
+
+        <!-- Slanted front windshield cutout -->
+        <path
+            android:fillColor="#141720"
+            android:pathData="M63,36L67,36C69,36 70.5,38.5 72,44L73,49L63,49Z"
+            android:strokeColor="#B0B8F8"
+            android:strokeWidth="2.1"
+            android:strokeLineJoin="round" />
+
+        <!-- Apricot headlight -->
+        <path
+            android:fillColor="#F2B880"
+            android:pathData="M82.4,57.5a3.2,3.2 0 1,0 6.4,0a3.2,3.2 0 1,0 -6.4,0" />
+
+        <!-- Rear wheel (apricot Cost accent) -->
+        <path
+            android:fillColor="#141720"
+            android:pathData="M36.4,67a7.6,7.6 0 1,0 15.2,0a7.6,7.6 0 1,0 -15.2,0"
+            android:strokeColor="#F2B880"
+            android:strokeWidth="3.2" />
+        <path
+            android:fillColor="#F2B880"
+            android:pathData="M41.7,67a2.3,2.3 0 1,0 4.6,0a2.3,2.3 0 1,0 -4.6,0" />
+
+        <!-- Front wheel (periwinkle Income accent) -->
+        <path
+            android:fillColor="#141720"
+            android:pathData="M69.8,67a7.2,7.2 0 1,0 14.4,0a7.2,7.2 0 1,0 -14.4,0"
+            android:strokeColor="#B0B8F8"
+            android:strokeWidth="3.2" />
+        <path
+            android:fillColor="#B0B8F8"
+            android:pathData="M74.9,67a2.1,2.1 0 1,0 4.2,0a2.1,2.1 0 1,0 -4.2,0" />
+
+        <!-- Unbroken ledger baseline rule -->
+        <path
+            android:pathData="M24,79L84,79"
+            android:strokeColor="#B0B8F8"
+            android:strokeWidth="3.4"
+            android:strokeLineCap="round" />
+    </group>
 </vector>
