@@ -6,9 +6,13 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "vehicles")
+@Entity(
+    tableName = "vehicles",
+    indices = [Index(value = ["sync_id"], unique = true)]
+)
 data class VehicleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    @ColumnInfo(name = "sync_id") val syncId: String = java.util.UUID.randomUUID().toString(),
     val name: String,
     @ColumnInfo(name = "token_number") val tokenNumber: String,
     val note: String = "",
@@ -16,12 +20,16 @@ data class VehicleEntity(
     @ColumnInfo(name = "opening_income") val openingIncome: Long = 0L,
     @ColumnInfo(name = "start_date_epoch_day") val startDateEpochDay: Long,
     @ColumnInfo(name = "is_archived") val isArchived: Boolean = false,
-    @ColumnInfo(name = "created_at_millis") val createdAtMillis: Long = System.currentTimeMillis()
+    @ColumnInfo(name = "created_at_millis") val createdAtMillis: Long = System.currentTimeMillis(),
+    @ColumnInfo(name = "updated_at") val updatedAt: Long = createdAtMillis,
+    val dirty: Boolean = true,
+    @ColumnInfo(name = "is_deleted") val isDeleted: Boolean = false
 )
 
 /**
- * Sparse storage: only rows where cost > 0 or income > 0 are persisted.
- * Keeps SQLite minimal and guarantees exact detection of whether daily data exists.
+ * Sparse storage: only active rows where cost > 0 or income > 0 are visible in UI.
+ * Cleared rows (0 / 0) stay temporarily with is_deleted = 1, dirty = 1 until cloud confirms 200 OK,
+ * then SyncEngine deletes them locally so SQLite stays sparse without resurrecting old cloud rows.
  */
 @Entity(
     tableName = "daily_entries",
@@ -40,7 +48,11 @@ data class DailyEntryEntity(
     @ColumnInfo(name = "vehicle_id") val vehicleId: Long,
     @ColumnInfo(name = "date_epoch_day") val dateEpochDay: Long,
     val cost: Long = 0L,
-    val income: Long = 0L
+    val income: Long = 0L,
+    @ColumnInfo(name = "cost_updated_at") val costUpdatedAt: Long = 0L,
+    @ColumnInfo(name = "income_updated_at") val incomeUpdatedAt: Long = 0L,
+    val dirty: Boolean = true,
+    @ColumnInfo(name = "is_deleted") val isDeleted: Boolean = false
 )
 
 data class VehicleSummaryRow(

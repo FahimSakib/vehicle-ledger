@@ -24,6 +24,15 @@ class LedgerRepository(private val dao: LedgerDao) {
     fun observeEntries(vehicleId: Long): Flow<List<DailyEntryEntity>> =
         dao.observeEntriesForVehicle(vehicleId)
 
+    fun observePendingSyncCount(): Flow<Int> =
+        dao.observePendingSyncCount()
+
+    suspend fun getPendingSyncCountOnce(): Int =
+        dao.getPendingSyncCountOnce()
+
+    suspend fun hasLocalVehicles(): Boolean =
+        dao.countActiveOrArchivedVehicles() > 0
+
     suspend fun addVehicle(
         name: String,
         tokenNumber: String,
@@ -32,14 +41,20 @@ class LedgerRepository(private val dao: LedgerDao) {
         openingIncome: Long,
         startDate: LocalDate = LocalDate.now()
     ): Long {
+        val now = System.currentTimeMillis()
         return dao.insertVehicle(
             VehicleEntity(
+                syncId = java.util.UUID.randomUUID().toString(),
                 name = name.trim(),
                 tokenNumber = tokenNumber.trim(),
                 note = note.trim(),
                 openingCost = openingCost.coerceAtLeast(0L),
                 openingIncome = openingIncome.coerceAtLeast(0L),
-                startDateEpochDay = startDate.toEpochDay()
+                startDateEpochDay = startDate.toEpochDay(),
+                createdAtMillis = now,
+                updatedAt = now,
+                dirty = true,
+                isDeleted = false
             )
         )
     }
@@ -56,13 +71,15 @@ class LedgerRepository(private val dao: LedgerDao) {
         openingCost: Long,
         openingIncome: Long
     ) {
+        val now = System.currentTimeMillis()
         val hasDailyData = dao.countNonZeroEntries(id) > 0
         if (hasDailyData) {
             dao.updateVehicleMetadataOnly(
                 id = id,
                 name = name.trim(),
                 tokenNumber = tokenNumber.trim(),
-                note = note.trim()
+                note = note.trim(),
+                updatedAt = now
             )
         } else {
             dao.updateVehicleWithOpening(
@@ -71,31 +88,80 @@ class LedgerRepository(private val dao: LedgerDao) {
                 tokenNumber = tokenNumber.trim(),
                 note = note.trim(),
                 openingCost = openingCost.coerceAtLeast(0L),
-                openingIncome = openingIncome.coerceAtLeast(0L)
+                openingIncome = openingIncome.coerceAtLeast(0L),
+                updatedAt = now
             )
         }
     }
 
-    suspend fun archiveVehicle(id: Long) = dao.setArchived(id, archived = true)
+    suspend fun archiveVehicle(id: Long) =
+        dao.setArchived(id, archived = true, updatedAt = System.currentTimeMillis())
 
-    suspend fun restoreVehicle(id: Long) = dao.setArchived(id, archived = false)
+    suspend fun restoreVehicle(id: Long) =
+        dao.setArchived(id, archived = false, updatedAt = System.currentTimeMillis())
 
-    suspend fun deleteVehiclePermanently(id: Long) = dao.deleteVehicleById(id)
+    suspend fun deleteVehiclePermanently(id: Long) =
+        dao.softDeleteVehicleById(id, updatedAt = System.currentTimeMillis())
 
-    suspend fun saveDailyEntry(vehicleId: Long, dateEpochDay: Long, cost: Long, income: Long) {
+    /**
+     * Returns true if a local change was persisted (so caller can schedule sync).
+     */
+    suspend fun saveDailyEntry(vehicleId: Long, dateEpochDay: Long, cost: Long, income: Long): Boolean {
         val cleanCost = cost.coerceAtLeast(0L)
         val cleanIncome = income.coerceAtLeast(0L)
+        val existing = dao.getEntryOnce(vehicleId, dateEpochDay)
+        val now = System.currentTimeMillis()
+
         if (cleanCost == 0L && cleanIncome == 0L) {
-            dao.deleteEntry(vehicleId, dateEpochDay)
-        } else {
+            if (existing == null || existing.isDeleted) return false
+            val costTs = if (existing.cost != 0L) now else existing.costUpdatedAt
+            val incomeTs = if (existing.income != 0L) now else existing.incomeUpdatedAt
             dao.upsertEntry(
-                DailyEntryEntity(
-                    vehicleId = vehicleId,
-                    dateEpochDay = dateEpochDay,
-                    cost = cleanCost,
-                    income = cleanIncome
+                existing.copy(
+                    cost = 0L,
+                    income = 0L,
+                    costUpdatedAt = costTs,
+                    incomeUpdatedAt = incomeTs,
+                    dirty = true,
+                    isDeleted = true
                 )
             )
+            return true
         }
+
+        if (existing != null && !existing.isDeleted && existing.cost == cleanCost && existing.income == cleanIncome) {
+            return false
+        }
+
+        val costTs = when {
+            existing == null -> if (cleanCost > 0L) now else 0L
+            existing.cost != cleanCost -> now
+            existing.isDeleted && cleanCost > 0L -> now
+            else -> existing.costUpdatedAt
+        }
+        val incomeTs = when {
+            existing == null -> if (cleanIncome > 0L) now else 0L
+            existing.income != cleanIncome -> now
+            existing.isDeleted && cleanIncome > 0L -> now
+            else -> existing.incomeUpdatedAt
+        }
+
+        dao.upsertEntry(
+            DailyEntryEntity(
+                vehicleId = vehicleId,
+                dateEpochDay = dateEpochDay,
+                cost = cleanCost,
+                income = cleanIncome,
+                costUpdatedAt = costTs,
+                incomeUpdatedAt = incomeTs,
+                dirty = true,
+                isDeleted = false
+            )
+        )
+        return true
+    }
+
+    suspend fun clearAllLocalData() {
+        dao.deleteAllVehicles()
     }
 }

@@ -16,10 +16,20 @@ android {
         applicationId = "com.fahim.vehicleledger"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 3
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.0.3"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 4
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "0.0.4"
 
         buildConfigField("String", "GITHUB_REPO", "\"FahimSakib/vehicle-ledger\"")
+        buildConfigField(
+            "String",
+            "NEON_AUTH_URL",
+            "\"https://ep-patient-heart-brd2bqsj.neonauth.c-6.ap-southeast-1.aws.neon.tech/neondb/auth\""
+        )
+        buildConfigField(
+            "String",
+            "NEON_DATA_API_URL",
+            "\"https://ep-patient-heart-brd2bqsj.apirest.c-6.ap-southeast-1.aws.neon.tech/neondb/rest/v1\""
+        )
 
         vectorDrawables {
             useSupportLibrary = true

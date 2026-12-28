@@ -206,13 +206,15 @@ class BackupManager(
      * - replaceAll = false: keeps existing vehicles intact and adds backup vehicles alongside them.
      */
     suspend fun restoreBackup(backup: ParsedBackup, replaceAll: Boolean) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
         database.withTransaction {
             if (replaceAll) {
-                dao.deleteAllVehicles()
+                dao.softDeleteAllVehicles(now)
             }
             for (v in backup.vehicles) {
                 val newVehicleId = dao.insertVehicle(
                     VehicleEntity(
+                        syncId = java.util.UUID.randomUUID().toString(),
                         name = v.name,
                         tokenNumber = v.tokenNumber,
                         note = v.note,
@@ -220,7 +222,10 @@ class BackupManager(
                         openingIncome = v.openingIncome,
                         startDateEpochDay = v.startDateEpochDay,
                         isArchived = v.isArchived,
-                        createdAtMillis = v.createdAtMillis
+                        createdAtMillis = v.createdAtMillis,
+                        updatedAt = now,
+                        dirty = true,
+                        isDeleted = false
                     )
                 )
                 if (v.entries.isNotEmpty()) {
@@ -230,7 +235,11 @@ class BackupManager(
                                 vehicleId = newVehicleId,
                                 dateEpochDay = e.dateEpochDay,
                                 cost = e.cost,
-                                income = e.income
+                                income = e.income,
+                                costUpdatedAt = if (e.cost > 0L) now else 0L,
+                                incomeUpdatedAt = if (e.income > 0L) now else 0L,
+                                dirty = true,
+                                isDeleted = false
                             )
                         }
                     )

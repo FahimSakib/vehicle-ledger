@@ -229,4 +229,40 @@ object LedgerIcons {
             }
         }.build()
     }
+
+    val Cloud: ImageVector by lazy {
+        ImageVector.Builder("Cloud", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.5f, 18.5f)
+                lineTo(18f, 18.5f)
+                arcTo(3.5f, 3.5f, 0f, false, false, 18.4f, 11.5f)
+                arcTo(5.5f, 5.5f, 0f, false, false, 7.8f, 9.8f)
+                arcTo(4f, 4f, 0f, false, false, 6.5f, 18.5f)
+                close()
+            }
+        }.build()
+    }
+
+    val Sync: ImageVector by lazy {
+        ImageVector.Builder("Sync", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(20f, 12f)
+                arcTo(8f, 8f, 0f, false, true, 6.3f, 17.6f)
+                moveTo(4f, 12f)
+                arcTo(8f, 8f, 0f, false, true, 17.7f, 6.4f)
+                moveTo(17.7f, 3.5f); lineTo(17.7f, 6.4f); lineTo(14.8f, 6.4f)
+                moveTo(6.3f, 20.5f); lineTo(6.3f, 17.6f); lineTo(9.2f, 17.6f)
+            }
+        }.build()
+    }
 }

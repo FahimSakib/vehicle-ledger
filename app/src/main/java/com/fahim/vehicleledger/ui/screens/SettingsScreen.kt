@@ -37,8 +37,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fahim.vehicleledger.BuildConfig
 import com.fahim.vehicleledger.data.AppLanguage
+import com.fahim.vehicleledger.data.SyncSessionPrefs
 import com.fahim.vehicleledger.data.backup.ParsedBackup
 import com.fahim.vehicleledger.ui.BackupStatus
+import com.fahim.vehicleledger.ui.LogoutDialogState
+import com.fahim.vehicleledger.ui.SyncUiState
 import com.fahim.vehicleledger.ui.components.DuskPlate
 import com.fahim.vehicleledger.ui.components.HairlineIconButton
 import com.fahim.vehicleledger.ui.components.LedgerIcons
@@ -52,9 +55,18 @@ fun SettingsScreen(
     backupStatus: BackupStatus,
     pendingImport: ParsedBackup?,
     suggestedFileName: String,
+    syncPrefs: SyncSessionPrefs?,
+    pendingSyncCount: Int,
+    syncUiState: SyncUiState,
+    logoutDialogState: LogoutDialogState,
     onBack: () -> Unit,
     onToggleLanguage: () -> Unit,
     onOpenUpdates: () -> Unit,
+    onOpenAuth: (reauth: Boolean) -> Unit,
+    onSyncNow: () -> Unit,
+    onRequestLogout: () -> Unit,
+    onConfirmLogout: () -> Unit,
+    onDismissLogoutDialog: () -> Unit,
     onExportToUri: (android.net.Uri) -> Unit,
     onShareBackup: () -> Unit,
     onPickImportUri: (android.net.Uri) -> Unit,
@@ -118,6 +130,197 @@ fun SettingsScreen(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Section 0: Cloud sync (Neon Postgres + Better Auth)
+            DuskPlate {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val isSignedIn = syncPrefs?.isSignedIn == true
+                    val isExpired = isSignedIn && (syncPrefs?.sessionExpired == true || syncUiState is SyncUiState.SessionExpired)
+                    val isSyncing = syncUiState is SyncUiState.Syncing
+                    val isOffline = syncUiState is SyncUiState.Offline
+                    val isError = syncUiState is SyncUiState.Error
+
+                    val statusColor = when {
+                        !isSignedIn -> c.muted
+                        isExpired -> c.danger
+                        isOffline || isError || pendingSyncCount > 0 -> c.cost
+                        else -> c.income
+                    }
+                    val statusText = when {
+                        !isSignedIn -> strings.cloudStatusSignedOut
+                        isSyncing -> strings.cloudStatusSyncing
+                        isExpired -> strings.cloudStatusExpired
+                        isError -> {
+                            if (pendingSyncCount > 0) {
+                                "${strings.cloudStatusOfflineWaiting.format(strings.formatDigits(pendingSyncCount.toLong()))}"
+                            } else {
+                                strings.cloudStatusError
+                            }
+                        }
+                        isOffline || pendingSyncCount > 0 -> {
+                            if (pendingSyncCount > 0) {
+                                strings.cloudStatusOfflineWaiting.format(strings.formatDigits(pendingSyncCount.toLong()))
+                            } else {
+                                strings.cloudStatusOffline
+                            }
+                        }
+                        (syncPrefs?.lastSyncedAtMillis ?: 0L) > 0L -> strings.cloudStatusSynced
+                        else -> strings.cloudStatusSyncedNever
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(c.badgeBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = LedgerIcons.Cloud,
+                                    contentDescription = null,
+                                    tint = if (isExpired) c.danger else c.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = strings.cloudSyncTitle,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        color = c.ink,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                                Text(
+                                    text = if (isSignedIn) syncPrefs?.email.orEmpty() else strings.cloudStatusSignedOut,
+                                    style = MaterialTheme.typography.labelMedium.copy(color = c.muted)
+                                )
+                            }
+                        }
+                    }
+
+                    if (!isSignedIn) {
+                        Text(
+                            text = strings.cloudSyncSignedOutBody,
+                            style = MaterialTheme.typography.bodyMedium.copy(color = c.muted)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(c.primary)
+                                .clickable { onOpenAuth(false) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = strings.signIn,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = c.onPrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(c.wellSurface)
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            if (isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(12.dp),
+                                    strokeWidth = 1.8.dp,
+                                    color = c.primary
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(statusColor)
+                                )
+                            }
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = statusColor,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isExpired) c.danger else c.primary)
+                                    .clickable(enabled = !isSyncing) {
+                                        if (isExpired) onOpenAuth(true) else onSyncNow()
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = LedgerIcons.Sync,
+                                    contentDescription = null,
+                                    tint = c.onPrimary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(
+                                    text = if (isExpired) strings.signInAgainBtn else strings.syncNow,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        color = c.onPrimary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, c.border, RoundedCornerShape(10.dp))
+                                    .clickable(enabled = !isSyncing) { onRequestLogout() },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = strings.logOut,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        color = c.ink,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Section 1: Data Backup (Export / Share to Drive / Import)
             DuskPlate {
                 Column(
@@ -406,5 +609,189 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+
+    when (val logoutState = logoutDialogState) {
+        is LogoutDialogState.Hidden -> Unit
+        is LogoutDialogState.SyncingBeforeLogout -> {
+            AlertDialog(
+                onDismissRequest = {},
+                containerColor = c.cardSurface,
+                titleContentColor = c.ink,
+                textContentColor = c.inkSecondary,
+                title = {
+                    Text(
+                        text = strings.logoutDialogTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                },
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = c.primary
+                        )
+                        Text(
+                            text = strings.logoutSyncingBody,
+                            style = MaterialTheme.typography.bodyMedium.copy(color = c.muted)
+                        )
+                    }
+                },
+                confirmButton = {}
+            )
+        }
+        is LogoutDialogState.ReadySynced -> {
+            AlertDialog(
+                onDismissRequest = onDismissLogoutDialog,
+                containerColor = c.cardSurface,
+                titleContentColor = c.ink,
+                textContentColor = c.inkSecondary,
+                title = {
+                    Text(
+                        text = strings.logoutDialogTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = strings.logoutSyncedBody,
+                            style = MaterialTheme.typography.bodyMedium.copy(color = c.ink)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, c.border, RoundedCornerShape(10.dp))
+                                .clickable { exportLauncher.launch(suggestedFileName) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = LedgerIcons.Download,
+                                contentDescription = null,
+                                tint = c.ink,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(
+                                text = strings.saveBackupJson,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = c.ink,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismissLogoutDialog) {
+                        Text(strings.cancel, color = c.muted)
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = onConfirmLogout,
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.primary,
+                            contentColor = c.onPrimary
+                        )
+                    ) {
+                        Text(strings.logOut, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            )
+        }
+        is LogoutDialogState.FailedUnsynced -> {
+            AlertDialog(
+                onDismissRequest = onDismissLogoutDialog,
+                containerColor = c.cardSurface,
+                titleContentColor = c.ink,
+                textContentColor = c.inkSecondary,
+                title = {
+                    Text(
+                        text = strings.logoutDialogTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = strings.logoutUnsyncedBody.format(
+                                strings.formatDigits(logoutState.pendingCount.toLong())
+                            ),
+                            style = MaterialTheme.typography.bodyMedium.copy(color = c.danger)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, c.border, RoundedCornerShape(10.dp))
+                                .clickable { exportLauncher.launch(suggestedFileName) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = LedgerIcons.Download,
+                                contentDescription = null,
+                                tint = c.ink,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(
+                                text = strings.saveBackupJson,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = c.ink,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(c.wellSurface)
+                                .border(1.dp, c.border, RoundedCornerShape(10.dp))
+                                .clickable { onRequestLogout() },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = strings.retrySync,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = c.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismissLogoutDialog) {
+                        Text(strings.cancel, color = c.muted)
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = onConfirmLogout,
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.danger,
+                            contentColor = c.onPrimary
+                        )
+                    ) {
+                        Text(strings.logOutAnyway, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            )
+        }
     }
 }

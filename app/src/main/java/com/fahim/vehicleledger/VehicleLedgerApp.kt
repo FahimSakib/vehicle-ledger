@@ -5,6 +5,8 @@ import com.fahim.vehicleledger.data.LedgerRepository
 import com.fahim.vehicleledger.data.PreferencesRepository
 import com.fahim.vehicleledger.data.backup.BackupManager
 import com.fahim.vehicleledger.data.local.LedgerDatabase
+import com.fahim.vehicleledger.data.sync.NeonAuthClient
+import com.fahim.vehicleledger.data.sync.SyncEngine
 import com.fahim.vehicleledger.data.update.UpdateChecker
 
 class AppContainer(application: Application) {
@@ -22,6 +24,17 @@ class AppContainer(application: Application) {
     }
     val backupManager: BackupManager by lazy {
         BackupManager(application, database)
+    }
+    val authClient: NeonAuthClient by lazy {
+        NeonAuthClient()
+    }
+    val syncEngine: SyncEngine by lazy {
+        SyncEngine(
+            context = application,
+            database = database,
+            prefsRepo = preferencesRepository,
+            authClient = authClient
+        )
     }
 }
 

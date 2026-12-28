@@ -60,7 +60,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onAddVehicle: () -> Unit,
     onOpenVehicle: (Long) -> Unit,
-    onArchiveVehicle: (Long) -> Unit
+    onArchiveVehicle: (Long) -> Unit,
+    syncBadgeDotColor: androidx.compose.ui.graphics.Color? = null
 ) {
     val c = DuskThemeTokens.colors
     val totalCost = vehicles.sumOf { it.totalCost }
@@ -113,19 +114,34 @@ fun HomeScreen(
                         )
 
                         Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .border(1.dp, c.border, RoundedCornerShape(999.dp))
-                                .clickable(onClick = onOpenSettings),
+                            modifier = Modifier.size(34.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = LedgerIcons.Settings,
-                                contentDescription = strings.settingsTitle,
-                                tint = c.ink,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .border(1.dp, c.border, RoundedCornerShape(999.dp))
+                                    .clickable(onClick = onOpenSettings),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = LedgerIcons.Settings,
+                                    contentDescription = strings.settingsTitle,
+                                    tint = c.ink,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            if (syncBadgeDotColor != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(8.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(syncBadgeDotColor)
+                                        .border(1.dp, c.headerSurface, RoundedCornerShape(999.dp))
+                                )
+                            }
                         }
                     }
                 }
