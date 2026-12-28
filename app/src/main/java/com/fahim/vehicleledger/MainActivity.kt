@@ -178,7 +178,9 @@ private fun VehicleLedgerRoot(vm: LedgerViewModel) {
             .statusBarsPadding(),
         color = c.background
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        if (!initialRouteResolved) {
+            Box(modifier = Modifier.fillMaxSize())
+        } else Box(modifier = Modifier.fillMaxSize()) {
             Crossfade(
                 targetState = currentRoute,
                 animationSpec = tween(durationMillis = 150),

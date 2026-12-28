@@ -66,7 +66,7 @@ class PreferencesRepository(private val context: Context) {
     private val syncLastIsoKey = stringPreferencesKey("sync_last_iso")
     private val syncLastMillisKey = longPreferencesKey("sync_last_millis")
     private val syncExpiredKey = booleanPreferencesKey("sync_expired")
-    private val syncOfflineSkippedKey = booleanPreferencesKey("sync_offline_skipped")
+    private val syncOfflineSkippedKey = booleanPreferencesKey("dont_show_login_again")
     private val syncPendingMergeKey = booleanPreferencesKey("sync_pending_merge")
 
     val languageFlow: Flow<AppLanguage> = context.dataStore.data.map { prefs ->

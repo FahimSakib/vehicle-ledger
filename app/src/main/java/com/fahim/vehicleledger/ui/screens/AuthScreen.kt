@@ -134,7 +134,7 @@ fun AuthScreen(
                         )
                     }
                     Text(
-                        text = strings.cloudSyncTitle,
+                        text = strings.appTitle,
                         style = MaterialTheme.typography.titleLarge.copy(color = c.ink)
                     )
                 }
