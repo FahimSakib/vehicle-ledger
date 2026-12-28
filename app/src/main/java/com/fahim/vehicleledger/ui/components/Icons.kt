@@ -265,4 +265,40 @@ object LedgerIcons {
             }
         }.build()
     }
+
+    val Sun: ImageVector by lazy {
+        ImageVector.Builder("Sun", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round
+            ) {
+                moveTo(12f, 8f); arcTo(4f, 4f, 0f, true, true, 11.99f, 8f); close()
+                moveTo(12f, 2.5f); lineTo(12f, 4.5f)
+                moveTo(12f, 19.5f); lineTo(12f, 21.5f)
+                moveTo(2.5f, 12f); lineTo(4.5f, 12f)
+                moveTo(19.5f, 12f); lineTo(21.5f, 12f)
+                moveTo(5.3f, 5.3f); lineTo(6.7f, 6.7f)
+                moveTo(17.3f, 17.3f); lineTo(18.7f, 18.7f)
+                moveTo(5.3f, 18.7f); lineTo(6.7f, 17.3f)
+                moveTo(17.3f, 6.7f); lineTo(18.7f, 5.3f)
+            }
+        }.build()
+    }
+
+    val Moon: ImageVector by lazy {
+        ImageVector.Builder("Moon", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(20.5f, 14.5f)
+                arcTo(8.5f, 8.5f, 0f, true, true, 9.5f, 3.5f)
+                arcTo(6.8f, 6.8f, 0f, false, false, 20.5f, 14.5f)
+                close()
+            }
+        }.build()
+    }
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,14 +38,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fahim.vehicleledger.data.SyncSessionPrefs
 import com.fahim.vehicleledger.data.local.VehicleSummaryRow
+import com.fahim.vehicleledger.ui.SyncUiState
 import com.fahim.vehicleledger.ui.components.DuskPlate
-import com.fahim.vehicleledger.ui.components.LanguagePill
 import com.fahim.vehicleledger.ui.components.LedgerIcons
 import com.fahim.vehicleledger.ui.components.LedgerSummaryBar
 import com.fahim.vehicleledger.ui.i18n.AppStrings
@@ -55,13 +58,16 @@ fun HomeScreen(
     strings: AppStrings,
     vehicles: List<VehicleSummaryRow>,
     archivedCount: Int,
-    onToggleLanguage: () -> Unit,
+    syncPrefs: SyncSessionPrefs?,
+    isOnline: Boolean,
+    pendingSyncCount: Int,
+    syncUiState: SyncUiState,
+    onStatusPillClick: () -> Unit,
     onOpenArchive: () -> Unit,
     onOpenSettings: () -> Unit,
     onAddVehicle: () -> Unit,
     onOpenVehicle: (Long) -> Unit,
-    onArchiveVehicle: (Long) -> Unit,
-    syncBadgeDotColor: androidx.compose.ui.graphics.Color? = null
+    onArchiveVehicle: (Long) -> Unit
 ) {
     val c = DuskThemeTokens.colors
     val totalCost = vehicles.sumOf { it.totalCost }
@@ -94,16 +100,22 @@ fun HomeScreen(
                         style = MaterialTheme.typography.titleLarge.copy(color = c.ink),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
                     )
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LanguagePill(
-                            label = strings.langToggleShort,
-                            onClick = onToggleLanguage
+                        HeaderSyncStatusPill(
+                            strings = strings,
+                            syncPrefs = syncPrefs,
+                            isOnline = isOnline,
+                            pendingSyncCount = pendingSyncCount,
+                            syncUiState = syncUiState,
+                            onClick = onStatusPillClick
                         )
 
                         ArchiveHeaderButton(
@@ -114,34 +126,19 @@ fun HomeScreen(
                         )
 
                         Box(
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .border(1.dp, c.border, RoundedCornerShape(999.dp))
+                                .clickable(onClick = onOpenSettings),
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .border(1.dp, c.border, RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onOpenSettings),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = LedgerIcons.Settings,
-                                    contentDescription = strings.settingsTitle,
-                                    tint = c.ink,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            if (syncBadgeDotColor != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(8.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(syncBadgeDotColor)
-                                        .border(1.dp, c.headerSurface, RoundedCornerShape(999.dp))
-                                )
-                            }
+                            Icon(
+                                imageVector = LedgerIcons.Settings,
+                                contentDescription = strings.settingsTitle,
+                                tint = c.ink,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
@@ -152,7 +149,8 @@ fun HomeScreen(
                     costLabel = strings.totalCost,
                     costValue = strings.formatMoney(totalCost),
                     incomeLabel = strings.totalIncome,
-                    incomeValue = strings.formatMoney(totalIncome)
+                    incomeValue = strings.formatMoney(totalIncome),
+                    netValueColor = if (totalNet < 0) c.negative else c.ink
                 )
             }
         },
@@ -325,6 +323,93 @@ fun HomeScreen(
 }
 
 @Composable
+private fun HeaderSyncStatusPill(
+    strings: AppStrings,
+    syncPrefs: SyncSessionPrefs?,
+    isOnline: Boolean,
+    pendingSyncCount: Int,
+    syncUiState: SyncUiState,
+    onClick: () -> Unit
+) {
+    val c = DuskThemeTokens.colors
+    val isSignedIn = syncPrefs?.isSignedIn == true
+    val isExpired = isSignedIn && (syncPrefs?.sessionExpired == true || syncUiState is SyncUiState.SessionExpired)
+    val isSyncing = isSignedIn && syncUiState is SyncUiState.Syncing
+    val isError = isSignedIn && syncUiState is SyncUiState.Error
+
+    val label: String
+    val dotColor: Color
+    val textColor: Color
+    when {
+        !isSignedIn -> {
+            label = strings.pillNoLogin
+            dotColor = c.muted
+            textColor = c.inkSecondary
+        }
+        isSyncing -> {
+            label = strings.pillSyncing
+            dotColor = c.primary
+            textColor = c.primary
+        }
+        isExpired -> {
+            label = strings.pillRelogin
+            dotColor = c.danger
+            textColor = c.danger
+        }
+        !isOnline || isError || pendingSyncCount > 0 -> {
+            label = if (pendingSyncCount > 0) {
+                strings.pillOfflineWaiting.format(strings.formatDigits(pendingSyncCount.toLong()))
+            } else {
+                strings.pillOffline
+            }
+            dotColor = c.cost
+            textColor = c.cost
+        }
+        else -> {
+            label = strings.pillOnline
+            dotColor = c.income
+            textColor = c.income
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(c.wellSurface)
+            .border(1.dp, c.border, RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (isSyncing) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(10.dp),
+                strokeWidth = 1.6.dp,
+                color = c.primary
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(dotColor)
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = textColor,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"
+            ),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 private fun ArchiveHeaderButton(
     count: Int,
     label: String,
@@ -463,7 +548,7 @@ private fun VehicleCard(
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = c.ink,
+                            color = if (vehicle.net < 0) c.negative else c.ink,
                             fontFeatureSettings = "tnum"
                         )
                     )

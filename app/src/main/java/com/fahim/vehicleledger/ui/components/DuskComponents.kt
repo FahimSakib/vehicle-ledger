@@ -136,6 +136,7 @@ fun LedgerSummaryBar(
     incomeLabel: String,
     incomeValue: String,
     compact: Boolean = false,
+    netValueColor: Color = DuskThemeTokens.colors.ink,
     modifier: Modifier = Modifier
 ) {
     val c = DuskThemeTokens.colors
@@ -165,7 +166,7 @@ fun LedgerSummaryBar(
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = if (compact) 16.sp else 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = c.ink,
+                    color = netValueColor,
                     fontFeatureSettings = "tnum"
                 )
             )

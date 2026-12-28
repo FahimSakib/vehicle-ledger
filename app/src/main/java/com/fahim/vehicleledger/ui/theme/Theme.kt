@@ -53,6 +53,7 @@ data class DuskColors(
     val badgeInk: Color,
     val danger: Color,
     val dangerContainer: Color,
+    val negative: Color,
     val disabledBg: Color
 )
 
@@ -80,6 +81,7 @@ private val DuskDark = DuskColors(
     badgeInk = Color(0xFFCFD5FF),
     danger = Color(0xFFF89B9B),
     dangerContainer = Color(0xFF3A1F24),
+    negative = Color(0xFFEE7272),
     disabledBg = Color(0xFF171B24)
 )
 
@@ -107,6 +109,7 @@ private val DuskLight = DuskColors(
     badgeInk = Color(0xFF394187),
     danger = Color(0xFFB43232),
     dangerContainer = Color(0xFFFCEAEA),
+    negative = Color(0xFFA82929),
     disabledBg = Color(0xFFEDEAE2)
 )
 

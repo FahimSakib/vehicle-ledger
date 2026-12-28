@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.fahim.vehicleledger.BuildConfig
 import com.fahim.vehicleledger.data.AppLanguage
 import com.fahim.vehicleledger.data.SyncSessionPrefs
+import com.fahim.vehicleledger.data.ThemeMode
 import com.fahim.vehicleledger.data.backup.ParsedBackup
 import com.fahim.vehicleledger.ui.BackupStatus
 import com.fahim.vehicleledger.ui.LogoutDialogState
@@ -47,11 +48,17 @@ import com.fahim.vehicleledger.ui.components.HairlineIconButton
 import com.fahim.vehicleledger.ui.components.LedgerIcons
 import com.fahim.vehicleledger.ui.i18n.AppStrings
 import com.fahim.vehicleledger.ui.theme.DuskThemeTokens
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun SettingsScreen(
     strings: AppStrings,
     currentLanguage: AppLanguage,
+    currentThemeMode: ThemeMode,
     backupStatus: BackupStatus,
     pendingImport: ParsedBackup?,
     suggestedFileName: String,
@@ -61,6 +68,7 @@ fun SettingsScreen(
     logoutDialogState: LogoutDialogState,
     onBack: () -> Unit,
     onToggleLanguage: () -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
     onOpenUpdates: () -> Unit,
     onOpenAuth: (reauth: Boolean) -> Unit,
     onSyncNow: () -> Unit,
@@ -128,270 +136,388 @@ fun SettingsScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Section 0: Cloud sync (Neon Postgres + Better Auth)
-            DuskPlate {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    val isSignedIn = syncPrefs?.isSignedIn == true
-                    val isExpired = isSignedIn && (syncPrefs?.sessionExpired == true || syncUiState is SyncUiState.SessionExpired)
-                    val isSyncing = syncUiState is SyncUiState.Syncing
-                    val isOffline = syncUiState is SyncUiState.Offline
-                    val isError = syncUiState is SyncUiState.Error
-
-                    val statusColor = when {
-                        !isSignedIn -> c.muted
-                        isExpired -> c.danger
-                        isOffline || isError || pendingSyncCount > 0 -> c.cost
-                        else -> c.income
-                    }
-                    val statusText = when {
-                        !isSignedIn -> strings.cloudStatusSignedOut
-                        isSyncing -> strings.cloudStatusSyncing
-                        isExpired -> strings.cloudStatusExpired
-                        isError -> {
-                            if (pendingSyncCount > 0) {
-                                "${strings.cloudStatusOfflineWaiting.format(strings.formatDigits(pendingSyncCount.toLong()))}"
-                            } else {
-                                strings.cloudStatusError
-                            }
-                        }
-                        isOffline || pendingSyncCount > 0 -> {
-                            if (pendingSyncCount > 0) {
-                                strings.cloudStatusOfflineWaiting.format(strings.formatDigits(pendingSyncCount.toLong()))
-                            } else {
-                                strings.cloudStatusOffline
-                            }
-                        }
-                        (syncPrefs?.lastSyncedAtMillis ?: 0L) > 0L -> strings.cloudStatusSynced
-                        else -> strings.cloudStatusSyncedNever
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+            // Section 1: Cloud sync (single primary CTA on the entire Settings page)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionLabel(strings.sectionSync)
+                DuskPlate {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(c.badgeBg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = LedgerIcons.Cloud,
-                                    contentDescription = null,
-                                    tint = if (isExpired) c.danger else c.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    text = strings.cloudSyncTitle,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        color = c.ink,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                )
-                                Text(
-                                    text = if (isSignedIn) syncPrefs?.email.orEmpty() else strings.cloudStatusSignedOut,
-                                    style = MaterialTheme.typography.labelMedium.copy(color = c.muted)
-                                )
-                            }
-                        }
-                    }
+                        val isSignedIn = syncPrefs?.isSignedIn == true
+                        val isExpired = isSignedIn && (syncPrefs?.sessionExpired == true || syncUiState is SyncUiState.SessionExpired)
+                        val isSyncing = syncUiState is SyncUiState.Syncing
+                        val isOffline = syncUiState is SyncUiState.Offline
+                        val isError = syncUiState is SyncUiState.Error
 
-                    if (!isSignedIn) {
-                        Text(
-                            text = strings.cloudSyncSignedOutBody,
-                            style = MaterialTheme.typography.bodyMedium.copy(color = c.muted)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(c.primary)
-                                .clickable { onOpenAuth(false) },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = strings.signIn,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = c.onPrimary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
+                        val statusColor = when {
+                            !isSignedIn -> c.muted
+                            isExpired -> c.danger
+                            isOffline || isError || pendingSyncCount > 0 -> c.cost
+                            else -> c.income
                         }
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(c.wellSurface)
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            if (isSyncing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(12.dp),
-                                    strokeWidth = 1.8.dp,
-                                    color = c.primary
+                        val statusBg = when {
+                            !isSignedIn -> c.wellSurface
+                            isExpired -> c.dangerContainer
+                            isOffline || isError || pendingSyncCount > 0 -> c.wellSurface
+                            else -> c.badgeBg
+                        }
+                        val statusText = when {
+                            !isSignedIn -> strings.cloudStatusSignedOut
+                            isSyncing -> strings.cloudStatusSyncing
+                            isExpired -> strings.cloudStatusExpired
+                            isError || isOffline || pendingSyncCount > 0 -> {
+                                if (pendingSyncCount > 0) {
+                                    strings.cloudStatusOfflineWaiting.format(strings.formatDigits(pendingSyncCount.toLong()))
+                                } else if (isError) {
+                                    strings.cloudStatusError
+                                } else {
+                                    strings.cloudStatusOffline
+                                }
+                            }
+                            (syncPrefs?.lastSyncedAtMillis ?: 0L) > 0L -> strings.syncedShort
+                            else -> strings.cloudStatusSyncedNever
+                        }
+
+                        // Row 1: Title + inline status badge. Row 2: full email (never truncates).
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = LedgerIcons.Cloud,
+                                        contentDescription = null,
+                                        tint = if (isExpired) c.danger else c.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = strings.cloudSyncTitle,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            color = c.ink,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    )
+                                }
+
+                                if (isSignedIn) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(statusBg)
+                                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                                    ) {
+                                        if (isSyncing) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(10.dp),
+                                                strokeWidth = 1.6.dp,
+                                                color = c.primary
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(statusColor)
+                                            )
+                                        }
+                                        Text(
+                                            text = statusText,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = statusColor,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (isSignedIn) {
+                                Text(
+                                    text = syncPrefs?.email.orEmpty(),
+                                    style = MaterialTheme.typography.labelMedium.copy(color = c.muted),
+                                    modifier = Modifier.padding(start = 26.dp)
                                 )
                             } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(statusColor)
+                                Text(
+                                    text = strings.cloudSyncSignedOutBody,
+                                    style = MaterialTheme.typography.bodyMedium.copy(color = c.muted),
+                                    modifier = Modifier.padding(start = 26.dp)
                                 )
                             }
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = statusColor,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
+                        if (!isSignedIn) {
                             Row(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .height(40.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isExpired) c.danger else c.primary)
-                                    .clickable(enabled = !isSyncing) {
-                                        if (isExpired) onOpenAuth(true) else onSyncNow()
-                                    },
+                                    .background(c.primary)
+                                    .clickable { onOpenAuth(false) },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(
-                                    imageVector = LedgerIcons.Sync,
-                                    contentDescription = null,
-                                    tint = c.onPrimary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.size(6.dp))
                                 Text(
-                                    text = if (isExpired) strings.signInAgainBtn else strings.syncNow,
+                                    text = strings.signIn,
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         color = c.onPrimary,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 )
                             }
-
+                        } else {
                             Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .border(1.dp, c.border, RoundedCornerShape(10.dp))
-                                    .clickable(enabled = !isSyncing) { onRequestLogout() },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
-                                    text = strings.logOut,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        color = c.ink,
-                                        fontWeight = FontWeight.SemiBold
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isExpired) c.danger else c.primary)
+                                        .clickable(enabled = !isSyncing) {
+                                            if (isExpired) onOpenAuth(true) else onSyncNow()
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = LedgerIcons.Sync,
+                                        contentDescription = null,
+                                        tint = c.onPrimary,
+                                        modifier = Modifier.size(15.dp)
                                     )
-                                )
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Text(
+                                        text = if (isExpired) strings.signInAgainBtn else strings.syncNow,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = c.onPrimary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .border(1.dp, c.border, RoundedCornerShape(10.dp))
+                                        .clickable(enabled = !isSyncing) { onRequestLogout() },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = strings.logOut,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = c.inkSecondary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Section 1: Data Backup (Export / Share to Drive / Import)
-            DuskPlate {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = strings.backupSectionTitle,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = c.ink,
-                            fontWeight = FontWeight.SemiBold
-                        )
+            // Section 2: Backup (quiet tappable rows with inset dividers + chevrons)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionLabel(strings.sectionBackup)
+                DuskPlate {
+                    val enabled = backupStatus !is BackupStatus.Busy
+                    SettingsActionRow(
+                        icon = LedgerIcons.Download,
+                        title = strings.exportBackup,
+                        subtitle = strings.exportBackupSub,
+                        enabled = enabled,
+                        onClick = { exportLauncher.launch(suggestedFileName) }
                     )
-                    Text(
-                        text = strings.backupSectionBody,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = c.muted)
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 54.dp, end = 14.dp),
+                        thickness = 1.dp,
+                        color = c.border
                     )
+                    SettingsActionRow(
+                        icon = LedgerIcons.Share,
+                        title = strings.shareBackup,
+                        subtitle = strings.shareBackupSub,
+                        enabled = enabled,
+                        onClick = onShareBackup
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 54.dp, end = 14.dp),
+                        thickness = 1.dp,
+                        color = c.border
+                    )
+                    SettingsActionRow(
+                        icon = LedgerIcons.Upload,
+                        title = strings.importBackup,
+                        subtitle = strings.importBackupSub,
+                        enabled = enabled,
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                    )
+                }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                when (backupStatus) {
+                    is BackupStatus.Busy -> {
                         Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(c.primary)
-                                .clickable(enabled = backupStatus !is BackupStatus.Busy) {
-                                    exportLauncher.launch(suggestedFileName)
-                                },
+                            modifier = Modifier.padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = LedgerIcons.Download,
-                                contentDescription = null,
-                                tint = c.onPrimary,
-                                modifier = Modifier.size(16.dp)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = c.primary
                             )
-                            Spacer(modifier = Modifier.size(6.dp))
+                        }
+                    }
+                    is BackupStatus.Saved -> {
+                        Text(
+                            text = strings.backupSavedMsg,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = c.income,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+                    is BackupStatus.Restored -> {
+                        Text(
+                            text = strings.backupRestoredMsg,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = c.income,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+                    is BackupStatus.Error -> {
+                        Text(
+                            text = "${strings.backupFailedMsg}: ${backupStatus.message}",
+                            style = MaterialTheme.typography.labelMedium.copy(color = c.danger),
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+                    is BackupStatus.Idle -> Unit
+                }
+            }
+
+            // Section 3: App (Theme + Language + Updates grouped cleanly with balanced right controls)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionLabel(strings.sectionApp)
+                DuskPlate {
+                    // Theme row (System default / Light / Dark, local only)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = strings.exportBackup,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = c.onPrimary,
-                                    fontWeight = FontWeight.SemiBold
+                                text = strings.themeTitle,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    color = c.ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp
                                 )
+                            )
+                            Text(
+                                text = when (currentThemeMode) {
+                                    ThemeMode.SYSTEM -> strings.themeFollowSystem
+                                    ThemeMode.LIGHT -> strings.themeLight
+                                    ThemeMode.DARK -> strings.themeDark
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(color = c.muted)
                             )
                         }
 
                         Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, c.border, RoundedCornerShape(10.dp))
-                                .clickable(enabled = backupStatus !is BackupStatus.Busy) {
-                                    onShareBackup()
-                                },
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(c.wellSurface)
+                                .border(1.dp, c.border, RoundedCornerShape(999.dp))
+                                .padding(3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Icon(
-                                imageVector = LedgerIcons.Share,
-                                contentDescription = null,
-                                tint = c.ink,
-                                modifier = Modifier.size(15.dp)
+                            ThemeSegmentChip(
+                                selected = currentThemeMode == ThemeMode.SYSTEM,
+                                label = "A",
+                                icon = null,
+                                contentDesc = strings.themeFollowSystem,
+                                onClick = { onSelectThemeMode(ThemeMode.SYSTEM) }
                             )
-                            Spacer(modifier = Modifier.size(6.dp))
+                            ThemeSegmentChip(
+                                selected = currentThemeMode == ThemeMode.LIGHT,
+                                label = null,
+                                icon = LedgerIcons.Sun,
+                                contentDesc = strings.themeLight,
+                                onClick = { onSelectThemeMode(ThemeMode.LIGHT) }
+                            )
+                            ThemeSegmentChip(
+                                selected = currentThemeMode == ThemeMode.DARK,
+                                label = null,
+                                icon = LedgerIcons.Moon,
+                                contentDesc = strings.themeDark,
+                                onClick = { onSelectThemeMode(ThemeMode.DARK) }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        thickness = 1.dp,
+                        color = c.border
+                    )
+
+                    // Language row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onToggleLanguage)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = strings.shareBackup,
+                                text = strings.languageSectionTitle,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    color = c.ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp
+                                )
+                            )
+                            Text(
+                                text = if (currentLanguage == AppLanguage.BN) "বাংলা" else "English",
+                                style = MaterialTheme.typography.labelMedium.copy(color = c.muted)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .border(1.dp, c.border, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = strings.langToggleShort,
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     color = c.ink,
                                     fontWeight = FontWeight.SemiBold
@@ -400,155 +526,52 @@ fun SettingsScreen(
                         }
                     }
 
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        thickness = 1.dp,
+                        color = c.border
+                    )
+
+                    // App updates row
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(c.wellSurface)
-                            .border(1.dp, c.border, RoundedCornerShape(10.dp))
-                            .clickable(enabled = backupStatus !is BackupStatus.Busy) {
-                                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                            },
+                            .clickable(onClick = onOpenUpdates)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            imageVector = LedgerIcons.Upload,
-                            contentDescription = null,
-                            tint = c.ink,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text(
-                            text = strings.importBackup,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = c.ink,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        )
-                    }
-
-                    when (backupStatus) {
-                        is BackupStatus.Busy -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = c.primary
-                                )
-                            }
-                        }
-
-                        is BackupStatus.Saved -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = strings.backupSavedMsg,
+                                text = strings.updateTitle,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    color = c.ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp
+                                )
+                            )
+                            Text(
+                                text = "v${strings.formatRawDigits(BuildConfig.VERSION_NAME)}",
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    color = c.income,
+                                    color = c.muted,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .border(1.dp, c.border, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = strings.checkShort,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = c.primary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             )
                         }
-
-                        is BackupStatus.Restored -> {
-                            Text(
-                                text = strings.backupRestoredMsg,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = c.income,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
-                        }
-
-                        is BackupStatus.Error -> {
-                            Text(
-                                text = "${strings.backupFailedMsg}: ${backupStatus.message}",
-                                style = MaterialTheme.typography.labelMedium.copy(color = c.danger)
-                            )
-                        }
-
-                        is BackupStatus.Idle -> Unit
-                    }
-                }
-            }
-
-            // Section 2: App Updates
-            DuskPlate(onClick = onOpenUpdates) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = strings.updateTitle,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                color = c.ink,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        )
-                        Text(
-                            text = "${strings.currentVersionLabel}: v${strings.formatRawDigits(BuildConfig.VERSION_NAME)}",
-                            style = MaterialTheme.typography.labelMedium.copy(color = c.muted)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .border(1.dp, c.border, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = strings.checkForUpdate,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = c.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        )
-                    }
-                }
-            }
-
-            // Section 3: Language
-            DuskPlate(onClick = onToggleLanguage) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = strings.languageSectionTitle,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                color = c.ink,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        )
-                        Text(
-                            text = if (currentLanguage == AppLanguage.BN) "বাংলা" else "English",
-                            style = MaterialTheme.typography.labelMedium.copy(color = c.muted)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .border(1.dp, c.border, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = strings.langToggleShort,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = c.ink,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        )
                     }
                 }
             }
@@ -791,6 +814,121 @@ fun SettingsScreen(
                         Text(strings.logOutAnyway, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionLabel(text: String) {
+    val c = DuskThemeTokens.colors
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall.copy(
+            color = c.muted,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp
+        ),
+        modifier = Modifier.padding(horizontal = 4.dp)
+    )
+}
+
+@Composable
+private fun SettingsActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val c = DuskThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(c.wellSurface),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = c.inkSecondary,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = c.ink,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium.copy(color = c.muted),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Icon(
+            imageVector = LedgerIcons.ChevronRight,
+            contentDescription = null,
+            tint = c.muted,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun ThemeSegmentChip(
+    selected: Boolean,
+    label: String?,
+    icon: ImageVector?,
+    contentDesc: String,
+    onClick: () -> Unit
+) {
+    val c = DuskThemeTokens.colors
+    Box(
+        modifier = Modifier
+            .height(28.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) c.primary else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDesc,
+                tint = if (selected) c.onPrimary else c.muted,
+                modifier = Modifier.size(14.dp)
+            )
+        } else if (label != null) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = if (selected) c.onPrimary else c.muted,
+                    fontWeight = FontWeight.Bold
+                )
             )
         }
     }

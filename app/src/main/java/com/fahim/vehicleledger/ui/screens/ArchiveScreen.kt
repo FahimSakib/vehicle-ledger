@@ -257,7 +257,7 @@ private fun ArchivedVehicleCard(
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = c.ink,
+                            color = if (vehicle.net < 0) c.negative else c.ink,
                             fontFeatureSettings = "tnum"
                         )
                     )

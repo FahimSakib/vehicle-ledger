@@ -1,6 +1,9 @@
 package com.fahim.vehicleledger.ui
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -9,6 +12,7 @@ import com.fahim.vehicleledger.data.AppLanguage
 import com.fahim.vehicleledger.data.LedgerRepository
 import com.fahim.vehicleledger.data.PreferencesRepository
 import com.fahim.vehicleledger.data.SyncSessionPrefs
+import com.fahim.vehicleledger.data.ThemeMode
 import com.fahim.vehicleledger.data.backup.BackupManager
 import com.fahim.vehicleledger.data.backup.ParsedBackup
 import com.fahim.vehicleledger.data.local.DailyEntryEntity
@@ -161,11 +165,69 @@ class LedgerViewModel(
     }
 
     // ---- Cloud Sync & Auth state ----
+    val themeMode: StateFlow<ThemeMode> = prefsRepo.themeModeFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            prefsRepo.setThemeMode(mode)
+        }
+    }
+
     val syncPrefs: StateFlow<SyncSessionPrefs?> = prefsRepo.syncPrefsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val pendingSyncCount: StateFlow<Int> = ledgerRepo.observePendingSyncCount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    private val connectivityManager =
+        appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+    private val _isOnline = MutableStateFlow(checkCurrentlyOnline())
+    val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            val wasOffline = !_isOnline.value
+            _isOnline.value = true
+            if (wasOffline) {
+                triggerSyncNow()
+            }
+        }
+
+        override fun onLost(network: Network) {
+            _isOnline.value = checkCurrentlyOnline()
+        }
+
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            val wasOffline = !_isOnline.value
+            _isOnline.value = validated
+            if (wasOffline && validated) {
+                triggerSyncNow()
+            }
+        }
+    }
+
+    init {
+        runCatching {
+            connectivityManager?.registerDefaultNetworkCallback(networkCallback)
+        }
+    }
+
+    override fun onCleared() {
+        runCatching {
+            connectivityManager?.unregisterNetworkCallback(networkCallback)
+        }
+        super.onCleared()
+    }
+
+    private fun checkCurrentlyOnline(): Boolean {
+        val cm = connectivityManager ?: return false
+        val active = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(active) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
 
     private val _syncUiState = MutableStateFlow<SyncUiState>(SyncUiState.Idle)
     val syncUiState: StateFlow<SyncUiState> = _syncUiState.asStateFlow()
@@ -530,12 +592,19 @@ class LedgerViewModel(
         }
     }
 
+    private suspend fun schedulePushIfEligible() {
+        val prefs = prefsRepo.getSyncPrefsOnce()
+        if (!prefs.isSignedIn || prefs.sessionExpired || prefs.pendingMergeCheck) return
+        SyncEngine.scheduleBackgroundPush(appContext)
+    }
+
     private fun onLocalDataChanged(debounceMs: Long = 1_200L) {
         viewModelScope.launch {
+            withContext(NonCancellable) {
+                schedulePushIfEligible()
+            }
             val prefs = prefsRepo.getSyncPrefsOnce()
             if (!prefs.isSignedIn || prefs.sessionExpired || prefs.pendingMergeCheck) return@launch
-            // Schedule built-in JobScheduler immediately so offline/closed edits still push once online
-            SyncEngine.scheduleBackgroundPush(appContext)
             debouncedSyncJob?.cancel()
             debouncedSyncJob = viewModelScope.launch {
                 delay(debounceMs)
@@ -815,6 +884,7 @@ class LedgerViewModel(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 if (ledgerRepo.saveDailyEntry(pending.vehicleId, pending.dateEpochDay, pending.cost, pending.income)) {
+                    schedulePushIfEligible()
                     onLocalDataChanged(debounceMs = 2_000L)
                 }
             }
@@ -835,7 +905,10 @@ class LedgerViewModel(
                         changed = true
                     }
                 }
-                if (changed) onLocalDataChanged(debounceMs = 2_000L)
+                if (changed) {
+                    schedulePushIfEligible()
+                    onLocalDataChanged(debounceMs = 2_000L)
+                }
             }
         }
     }

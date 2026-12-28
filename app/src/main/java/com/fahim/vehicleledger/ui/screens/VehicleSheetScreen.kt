@@ -263,7 +263,8 @@ fun VehicleSheetScreen(
             costValue = strings.formatMoney(vehicle.totalCost),
             incomeLabel = strings.income,
             incomeValue = strings.formatMoney(vehicle.totalIncome),
-            compact = true
+            compact = true,
+            netValueColor = if (vehicle.net < 0) c.negative else c.ink
         )
 
         // Utility strip: Single-state Expand/Collapse toggle + Today jump pill

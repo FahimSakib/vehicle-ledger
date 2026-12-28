@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.fahim.vehicleledger.data.ThemeMode
 import com.fahim.vehicleledger.data.local.VehicleSummaryRow
 import com.fahim.vehicleledger.ui.AuthMode
 import com.fahim.vehicleledger.ui.LedgerViewModel
@@ -67,18 +69,24 @@ class MainActivity : ComponentActivity() {
         val container = (application as VehicleLedgerApp).container
 
         setContent {
-            VehicleLedgerTheme {
-                val vm: LedgerViewModel = viewModel(
-                    factory = LedgerViewModel.Factory(
-                        appContext = applicationContext,
-                        ledgerRepo = container.ledgerRepository,
-                        prefsRepo = container.preferencesRepository,
-                        updateChecker = container.updateChecker,
-                        backupManager = container.backupManager,
-                        authClient = container.authClient,
-                        syncEngine = container.syncEngine
-                    )
+            val vm: LedgerViewModel = viewModel(
+                factory = LedgerViewModel.Factory(
+                    appContext = applicationContext,
+                    ledgerRepo = container.ledgerRepository,
+                    prefsRepo = container.preferencesRepository,
+                    updateChecker = container.updateChecker,
+                    backupManager = container.backupManager,
+                    authClient = container.authClient,
+                    syncEngine = container.syncEngine
                 )
+            )
+            val themeMode by vm.themeMode.collectAsState()
+            val darkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            VehicleLedgerTheme(darkTheme = darkTheme) {
                 VehicleLedgerRoot(vm)
             }
         }
@@ -88,6 +96,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun VehicleLedgerRoot(vm: LedgerViewModel) {
     val language by vm.language.collectAsState()
+    val themeMode by vm.themeMode.collectAsState()
     val strings = remember(language) { stringsFor(language) }
     val activeVehicles by vm.activeVehicles.collectAsState()
     val archivedVehicles by vm.archivedVehicles.collectAsState()
@@ -97,6 +106,7 @@ private fun VehicleLedgerRoot(vm: LedgerViewModel) {
     val backupStatus by vm.backupStatus.collectAsState()
     val pendingImport by vm.pendingImport.collectAsState()
     val syncPrefs by vm.syncPrefs.collectAsState()
+    val isOnline by vm.isOnline.collectAsState()
     val pendingSyncCount by vm.pendingSyncCount.collectAsState()
     val syncUiState by vm.syncUiState.collectAsState()
     val authUiState by vm.authUiState.collectAsState()
@@ -153,12 +163,6 @@ private fun VehicleLedgerRoot(vm: LedgerViewModel) {
     }
 
     val c = DuskThemeTokens.colors
-    val settingsDotColor = when {
-        syncPrefs?.isSignedIn != true -> null
-        syncPrefs?.sessionExpired == true || syncUiState is SyncUiState.SessionExpired -> c.danger
-        pendingSyncCount > 0 || syncUiState is SyncUiState.Offline || syncUiState is SyncUiState.Error -> c.cost
-        else -> null
-    }
 
     BackHandler(enabled = currentRoute != Route.HOME && !(currentRoute == Route.AUTH && !authFromSettings)) {
         vm.flushAllPendingSaves()
@@ -207,7 +211,28 @@ private fun VehicleLedgerRoot(vm: LedgerViewModel) {
                             strings = strings,
                             vehicles = activeVehicles,
                             archivedCount = archivedCount,
-                            onToggleLanguage = vm::toggleLanguage,
+                            syncPrefs = syncPrefs,
+                            isOnline = isOnline,
+                            pendingSyncCount = pendingSyncCount,
+                            syncUiState = syncUiState,
+                            onStatusPillClick = {
+                                val prefs = syncPrefs
+                                val expired = prefs?.isSignedIn == true &&
+                                    (prefs.sessionExpired || syncUiState is SyncUiState.SessionExpired)
+                                when {
+                                    prefs?.isSignedIn != true -> {
+                                        vm.setAuthMode(AuthMode.SIGN_IN)
+                                        authFromSettings = false
+                                        currentRoute = Route.AUTH
+                                    }
+                                    expired -> {
+                                        vm.prepareAuthForSessionExpiry()
+                                        authFromSettings = false
+                                        currentRoute = Route.AUTH
+                                    }
+                                    else -> currentRoute = Route.SETTINGS
+                                }
+                            },
                             onOpenArchive = { currentRoute = Route.ARCHIVE },
                             onOpenSettings = { currentRoute = Route.SETTINGS },
                             onAddVehicle = { showAddDialog = true },
@@ -215,8 +240,7 @@ private fun VehicleLedgerRoot(vm: LedgerViewModel) {
                                 selectedVehicleId = id
                                 currentRoute = Route.SHEET
                             },
-                            onArchiveVehicle = vm::archiveVehicle,
-                            syncBadgeDotColor = settingsDotColor
+                            onArchiveVehicle = vm::archiveVehicle
                         )
                     }
 
@@ -234,6 +258,7 @@ private fun VehicleLedgerRoot(vm: LedgerViewModel) {
                         SettingsScreen(
                             strings = strings,
                             currentLanguage = language,
+                            currentThemeMode = themeMode,
                             backupStatus = backupStatus,
                             pendingImport = pendingImport,
                             suggestedFileName = vm.suggestedBackupFileName(),
@@ -243,6 +268,7 @@ private fun VehicleLedgerRoot(vm: LedgerViewModel) {
                             logoutDialogState = logoutDialogState,
                             onBack = { currentRoute = Route.HOME },
                             onToggleLanguage = vm::toggleLanguage,
+                            onSelectThemeMode = vm::setThemeMode,
                             onOpenUpdates = { showUpdateDialog = true },
                             onOpenAuth = { reauth ->
                                 if (reauth) vm.prepareAuthForSessionExpiry()

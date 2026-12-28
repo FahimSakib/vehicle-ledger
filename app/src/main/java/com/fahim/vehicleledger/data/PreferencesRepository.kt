@@ -24,6 +24,20 @@ enum class AppLanguage(val code: String) {
     }
 }
 
+enum class ThemeMode(val code: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark");
+
+    companion object {
+        fun fromCode(code: String?): ThemeMode = when (code) {
+            LIGHT.code -> LIGHT
+            DARK.code -> DARK
+            else -> SYSTEM
+        }
+    }
+}
+
 data class SyncSessionPrefs(
     val email: String? = null,
     val userId: String? = null,
@@ -43,6 +57,7 @@ data class SyncSessionPrefs(
 class PreferencesRepository(private val context: Context) {
 
     private val languageKey = stringPreferencesKey("language_code")
+    private val themeModeKey = stringPreferencesKey("theme_mode")
     private val syncEmailKey = stringPreferencesKey("sync_email")
     private val syncUserIdKey = stringPreferencesKey("sync_user_id")
     private val syncCookieKey = stringPreferencesKey("sync_cookie")
@@ -56,6 +71,10 @@ class PreferencesRepository(private val context: Context) {
 
     val languageFlow: Flow<AppLanguage> = context.dataStore.data.map { prefs ->
         AppLanguage.fromCode(prefs[languageKey])
+    }
+
+    val themeModeFlow: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
+        ThemeMode.fromCode(prefs[themeModeKey])
     }
 
     val syncPrefsFlow: Flow<SyncSessionPrefs> = context.dataStore.data.map { prefs ->
@@ -78,6 +97,12 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setLanguage(language: AppLanguage) {
         context.dataStore.edit { prefs ->
             prefs[languageKey] = language.code
+        }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { prefs ->
+            prefs[themeModeKey] = mode.code
         }
     }
 
