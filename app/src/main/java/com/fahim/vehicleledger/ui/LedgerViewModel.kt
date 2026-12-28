@@ -265,9 +265,9 @@ class LedgerViewModel(
         setAuthMode(AuthMode.SIGN_IN, prefillEmail = email)
     }
 
-    fun continueOffline() {
+    fun continueOffline(dontShowAgain: Boolean) {
         viewModelScope.launch {
-            prefsRepo.setOfflineSkipped(true)
+            prefsRepo.setOfflineSkipped(dontShowAgain)
             _authCompletedEvent.value = true
         }
     }

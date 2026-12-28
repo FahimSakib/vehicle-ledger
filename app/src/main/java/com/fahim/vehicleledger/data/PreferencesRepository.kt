@@ -121,7 +121,7 @@ class PreferencesRepository(private val context: Context) {
             if (jwt != null) prefs[syncJwtKey] = jwt else prefs.remove(syncJwtKey)
             prefs[syncJwtExpKey] = jwtExpiresAtMillis
             prefs[syncExpiredKey] = false
-            prefs[syncOfflineSkippedKey] = true
+            prefs[syncOfflineSkippedKey] = false
             prefs[syncPendingMergeKey] = pendingMergeCheck
         }
     }
@@ -187,6 +187,7 @@ class PreferencesRepository(private val context: Context) {
             prefs.remove(syncLastIsoKey)
             prefs.remove(syncLastMillisKey)
             prefs[syncExpiredKey] = false
+            prefs[syncOfflineSkippedKey] = false
             prefs[syncPendingMergeKey] = false
         }
     }

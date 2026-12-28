@@ -20,6 +20,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,13 +67,14 @@ fun AuthScreen(
     onResendOtp: (email: String) -> Unit,
     onRequestPasswordReset: (email: String) -> Unit,
     onResetPassword: (email: String, otp: String, newPassword: String) -> Unit,
-    onContinueOffline: () -> Unit
+    onContinueOffline: (dontShowAgain: Boolean) -> Unit
 ) {
     val c = DuskThemeTokens.colors
     var email by rememberSaveable(state.email) { mutableStateOf(state.email) }
     var password by rememberSaveable { mutableStateOf("") }
     var otp by rememberSaveable { mutableStateOf("") }
     var localError by rememberSaveable { mutableStateOf<String?>(null) }
+    var dontShowAgain by rememberSaveable { mutableStateOf(false) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = c.inputSurface,
@@ -487,22 +490,51 @@ fun AuthScreen(
             }
 
             if (!showBackButton) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .border(1.dp, c.border, RoundedCornerShape(999.dp))
-                        .clickable(enabled = !state.busy, onClick = onContinueOffline),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = strings.continueOffline,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = c.inkSecondary,
-                            fontWeight = FontWeight.SemiBold
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = !state.busy) { dontShowAgain = !dontShowAgain }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Checkbox(
+                            checked = dontShowAgain,
+                            onCheckedChange = { if (!state.busy) dontShowAgain = it },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = c.primary,
+                                checkmarkColor = c.onPrimary,
+                                uncheckedColor = c.muted
+                            )
                         )
-                    )
+                        Text(
+                            text = strings.dontShowLoginAgain,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = c.inkSecondary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .border(1.dp, c.border, RoundedCornerShape(999.dp))
+                            .clickable(enabled = !state.busy) { onContinueOffline(dontShowAgain) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = strings.continueOffline,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = c.inkSecondary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                    }
                 }
             }
         }
