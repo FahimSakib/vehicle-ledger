@@ -47,8 +47,8 @@ sealed interface CloudCheckResult {
  *
  * Conflict rules:
  * - Vehicles: newer updated_at wins.
- * - Daily entries: newer cost_updated_at wins Cost; newer income_updated_at wins Income.
- * - Sparse deletions: cleared (0/0) rows stay as is_deleted=1, dirty=1 until Neon confirms 2xx,
+ * - Daily entries: newer cost_updated_at wins Cost; newer due_updated_at wins Due; newer income_updated_at wins Income.
+ * - Sparse deletions: cleared (0/0/0) rows stay as is_deleted=1, dirty=1 until Neon confirms 2xx,
  *   then purged locally so SQLite stays sparse without resurrecting old cloud rows.
  */
 class SyncEngine(
@@ -221,7 +221,7 @@ class SyncEngine(
                 if (orphanClean.isNotEmpty()) {
                     database.withTransaction {
                         for (e in orphanClean) {
-                            dao.markEntryClean(e.vehicleId, e.dateEpochDay, e.costUpdatedAt, e.incomeUpdatedAt)
+                            dao.markEntryClean(e.vehicleId, e.dateEpochDay, e.costUpdatedAt, e.dueUpdatedAt, e.incomeUpdatedAt)
                         }
                     }
                 }
@@ -234,8 +234,10 @@ class SyncEngine(
                                 put("vehicle_sync_id", vehicleSyncId)
                                 put("date_epoch_day", e.dateEpochDay)
                                 put("cost", e.cost)
+                                put("due", e.due)
                                 put("income", e.income)
                                 put("cost_updated_at", e.costUpdatedAt)
+                                put("due_updated_at", e.dueUpdatedAt)
                                 put("income_updated_at", e.incomeUpdatedAt)
                                 put("is_deleted", e.isDeleted)
                             }
@@ -264,13 +266,13 @@ class SyncEngine(
                     }
                     database.withTransaction {
                         for ((_, e) in chunk) {
-                            dao.markEntryClean(e.vehicleId, e.dateEpochDay, e.costUpdatedAt, e.incomeUpdatedAt)
+                            dao.markEntryClean(e.vehicleId, e.dateEpochDay, e.costUpdatedAt, e.dueUpdatedAt, e.incomeUpdatedAt)
                         }
                     }
                 }
             }
 
-            // 3. Remove synced 0/0 entry rows and soft-deleted vehicles locally so SQLite stays sparse
+            // 3. Remove synced 0/0/0 entry rows and soft-deleted vehicles locally so SQLite stays sparse
             dao.purgeSyncedEmptyEntries()
             dao.purgeSyncedDeletedVehicles()
 
@@ -397,21 +399,25 @@ class SyncEngine(
 
         val dateEpochDay = obj.optLong("date_epoch_day")
         val remoteCost = obj.optLong("cost", 0L).coerceAtLeast(0L)
+        val remoteDue = obj.optLong("due", 0L).coerceAtLeast(0L)
         val remoteIncome = obj.optLong("income", 0L).coerceAtLeast(0L)
         val remoteCostTs = obj.optLong("cost_updated_at", 0L)
+        val remoteDueTs = obj.optLong("due_updated_at", 0L)
         val remoteIncomeTs = obj.optLong("income_updated_at", 0L)
         val remoteDeleted = obj.optBoolean("is_deleted", false)
 
         val existing = dao.getEntryOnce(parent.id, dateEpochDay)
         if (existing == null) {
-            if (remoteDeleted || (remoteCost == 0L && remoteIncome == 0L)) return
+            if (remoteDeleted || (remoteCost == 0L && remoteDue == 0L && remoteIncome == 0L)) return
             dao.upsertEntry(
                 DailyEntryEntity(
                     vehicleId = parent.id,
                     dateEpochDay = dateEpochDay,
                     cost = remoteCost,
+                    due = remoteDue,
                     income = remoteIncome,
                     costUpdatedAt = remoteCostTs,
+                    dueUpdatedAt = remoteDueTs,
                     incomeUpdatedAt = remoteIncomeTs,
                     dirty = false,
                     isDeleted = false
@@ -420,21 +426,26 @@ class SyncEngine(
             return
         }
 
-        // Field-level last-write-wins: Cost and Income merge independently
+        // Field-level last-write-wins: Cost, Due, and Income merge independently
         val takeRemoteCost = remoteCostTs > existing.costUpdatedAt ||
             (!existing.dirty && remoteCostTs == existing.costUpdatedAt)
+        val takeRemoteDue = remoteDueTs > existing.dueUpdatedAt ||
+            (!existing.dirty && remoteDueTs == existing.dueUpdatedAt)
         val takeRemoteIncome = remoteIncomeTs > existing.incomeUpdatedAt ||
             (!existing.dirty && remoteIncomeTs == existing.incomeUpdatedAt)
 
         val mergedCost = if (takeRemoteCost) remoteCost else existing.cost
         val mergedCostTs = if (takeRemoteCost) remoteCostTs else existing.costUpdatedAt
+        val mergedDue = if (takeRemoteDue) remoteDue else existing.due
+        val mergedDueTs = if (takeRemoteDue) remoteDueTs else existing.dueUpdatedAt
         val mergedIncome = if (takeRemoteIncome) remoteIncome else existing.income
         val mergedIncomeTs = if (takeRemoteIncome) remoteIncomeTs else existing.incomeUpdatedAt
         val localWonCost = existing.dirty && !takeRemoteCost
+        val localWonDue = existing.dirty && !takeRemoteDue
         val localWonIncome = existing.dirty && !takeRemoteIncome
-        val mergedDirty = localWonCost || localWonIncome
+        val mergedDirty = localWonCost || localWonDue || localWonIncome
 
-        if (mergedCost == 0L && mergedIncome == 0L) {
+        if (mergedCost == 0L && mergedDue == 0L && mergedIncome == 0L) {
             if (!mergedDirty) {
                 dao.deleteEntry(parent.id, dateEpochDay)
             } else {
@@ -443,8 +454,10 @@ class SyncEngine(
                         vehicleId = parent.id,
                         dateEpochDay = dateEpochDay,
                         cost = 0L,
+                        due = 0L,
                         income = 0L,
                         costUpdatedAt = mergedCostTs,
+                        dueUpdatedAt = mergedDueTs,
                         incomeUpdatedAt = mergedIncomeTs,
                         dirty = true,
                         isDeleted = true
@@ -457,8 +470,10 @@ class SyncEngine(
                     vehicleId = parent.id,
                     dateEpochDay = dateEpochDay,
                     cost = mergedCost,
+                    due = mergedDue,
                     income = mergedIncome,
                     costUpdatedAt = mergedCostTs,
+                    dueUpdatedAt = mergedDueTs,
                     incomeUpdatedAt = mergedIncomeTs,
                     dirty = mergedDirty,
                     isDeleted = false

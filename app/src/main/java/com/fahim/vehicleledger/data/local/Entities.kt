@@ -27,8 +27,8 @@ data class VehicleEntity(
 )
 
 /**
- * Sparse storage: only active rows where cost > 0 or income > 0 are visible in UI.
- * Cleared rows (0 / 0) stay temporarily with is_deleted = 1, dirty = 1 until cloud confirms 200 OK,
+ * Sparse storage: only active rows where cost > 0, due > 0, or income > 0 are visible in UI.
+ * Cleared rows (0 / 0 / 0) stay temporarily with is_deleted = 1, dirty = 1 until cloud confirms 200 OK,
  * then SyncEngine deletes them locally so SQLite stays sparse without resurrecting old cloud rows.
  */
 @Entity(
@@ -48,8 +48,10 @@ data class DailyEntryEntity(
     @ColumnInfo(name = "vehicle_id") val vehicleId: Long,
     @ColumnInfo(name = "date_epoch_day") val dateEpochDay: Long,
     val cost: Long = 0L,
+    val due: Long = 0L,
     val income: Long = 0L,
     @ColumnInfo(name = "cost_updated_at") val costUpdatedAt: Long = 0L,
+    @ColumnInfo(name = "due_updated_at") val dueUpdatedAt: Long = 0L,
     @ColumnInfo(name = "income_updated_at") val incomeUpdatedAt: Long = 0L,
     val dirty: Boolean = true,
     @ColumnInfo(name = "is_deleted") val isDeleted: Boolean = false
@@ -65,11 +67,14 @@ data class VehicleSummaryRow(
     @ColumnInfo(name = "start_date_epoch_day") val startDateEpochDay: Long,
     @ColumnInfo(name = "is_archived") val isArchived: Boolean,
     @ColumnInfo(name = "daily_cost_sum") val dailyCostSum: Long,
+    @ColumnInfo(name = "daily_due_sum") val dailyDueSum: Long,
     @ColumnInfo(name = "daily_income_sum") val dailyIncomeSum: Long,
     @ColumnInfo(name = "daily_entry_count") val dailyEntryCount: Int
 ) {
     val totalCost: Long get() = openingCost + dailyCostSum
+    val totalDue: Long get() = dailyDueSum
     val totalIncome: Long get() = openingIncome + dailyIncomeSum
     val net: Long get() = totalIncome - totalCost
-    val hasDailyData: Boolean get() = dailyEntryCount > 0 || dailyCostSum != 0L || dailyIncomeSum != 0L
+    val hasDailyData: Boolean
+        get() = dailyEntryCount > 0 || dailyCostSum != 0L || dailyDueSum != 0L || dailyIncomeSum != 0L
 }

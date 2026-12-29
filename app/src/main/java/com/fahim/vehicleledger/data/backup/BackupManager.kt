@@ -19,6 +19,7 @@ import java.time.LocalDate
 data class ParsedBackupEntry(
     val dateEpochDay: Long,
     val cost: Long,
+    val due: Long = 0L,
     val income: Long
 )
 
@@ -67,11 +68,12 @@ class BackupManager(
             val entriesArray = JSONArray()
             val list = entriesByVehicle[v.id].orEmpty()
             for (e in list) {
-                if (e.cost == 0L && e.income == 0L) continue
+                if (e.cost == 0L && e.due == 0L && e.income == 0L) continue
                 entriesArray.put(
                     JSONObject().apply {
                         put("dateEpochDay", e.dateEpochDay)
                         put("cost", e.cost)
+                        put("due", e.due)
                         put("income", e.income)
                     }
                 )
@@ -166,12 +168,14 @@ class BackupManager(
             for (j in 0 until entriesJson.length()) {
                 val eObj = entriesJson.getJSONObject(j)
                 val cost = eObj.optLong("cost", 0L).coerceAtLeast(0L)
+                val due = eObj.optLong("due", 0L).coerceAtLeast(0L)
                 val income = eObj.optLong("income", 0L).coerceAtLeast(0L)
-                if (cost == 0L && income == 0L) continue
+                if (cost == 0L && due == 0L && income == 0L) continue
                 parsedEntries.add(
                     ParsedBackupEntry(
                         dateEpochDay = eObj.getLong("dateEpochDay"),
                         cost = cost,
+                        due = due,
                         income = income
                     )
                 )
@@ -235,8 +239,10 @@ class BackupManager(
                                 vehicleId = newVehicleId,
                                 dateEpochDay = e.dateEpochDay,
                                 cost = e.cost,
+                                due = e.due,
                                 income = e.income,
                                 costUpdatedAt = if (e.cost > 0L) now else 0L,
+                                dueUpdatedAt = if (e.due > 0L) now else 0L,
                                 incomeUpdatedAt = if (e.income > 0L) now else 0L,
                                 dirty = true,
                                 isDeleted = false
@@ -250,6 +256,6 @@ class BackupManager(
 
     companion object {
         private const val APP_TAG = "vehicle-ledger"
-        private const val BACKUP_SCHEMA_VERSION = 1
+        private const val BACKUP_SCHEMA_VERSION = 2
     }
 }

@@ -71,6 +71,7 @@ fun HomeScreen(
 ) {
     val c = DuskThemeTokens.colors
     val totalCost = vehicles.sumOf { it.totalCost }
+    val totalDue = vehicles.sumOf { it.totalDue }
     val totalIncome = vehicles.sumOf { it.totalIncome }
     val totalNet = totalIncome - totalCost
     var pendingArchive by remember { mutableStateOf<VehicleSummaryRow?>(null) }
@@ -148,6 +149,8 @@ fun HomeScreen(
                     netValue = strings.formatMoney(totalNet),
                     costLabel = strings.totalCost,
                     costValue = strings.formatMoney(totalCost),
+                    dueLabel = strings.totalDue,
+                    dueValue = strings.formatMoney(totalDue),
                     incomeLabel = strings.totalIncome,
                     incomeValue = strings.formatMoney(totalIncome),
                     netValueColor = if (totalNet < 0) c.negative else c.ink
@@ -509,21 +512,33 @@ private fun VehicleCard(
                     }
                 }
 
-                // Archive only — never Delete on main list
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, c.border, RoundedCornerShape(10.dp))
-                        .clickable(onClick = onArchive),
-                    contentAlignment = Alignment.Center
+                // Option 1: always show single Due capsule beside Archive (teal > 0, muted = 0)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = LedgerIcons.Archive,
-                        contentDescription = strings.archive,
-                        tint = c.muted,
-                        modifier = Modifier.size(16.dp)
+                    com.fahim.vehicleledger.ui.components.DueCapsule(
+                        label = strings.due,
+                        amountText = strings.formatMoney(vehicle.totalDue),
+                        hasDue = vehicle.totalDue > 0L
                     )
+
+                    // Archive only — never Delete on main list
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, c.border, RoundedCornerShape(10.dp))
+                            .clickable(onClick = onArchive),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = LedgerIcons.Archive,
+                            contentDescription = strings.archive,
+                            tint = c.muted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 

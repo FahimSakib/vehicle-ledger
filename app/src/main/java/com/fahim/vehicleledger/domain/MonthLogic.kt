@@ -7,6 +7,7 @@ import java.time.YearMonth
 data class DayRow(
     val date: LocalDate,
     val cost: Long,
+    val due: Long,
     val income: Long,
     val isToday: Boolean
 )
@@ -16,6 +17,7 @@ data class MonthSection(
     val isCurrentMonth: Boolean,
     val rows: List<DayRow>,
     val totalCost: Long,
+    val totalDue: Long,
     val totalIncome: Long
 )
 
@@ -59,19 +61,23 @@ object MonthLogic {
 
             val rows = ArrayList<DayRow>((lastDay.dayOfMonth - firstDay.dayOfMonth + 1).coerceAtLeast(1))
             var monthCost = 0L
+            var monthDue = 0L
             var monthIncome = 0L
 
             var cursor = firstDay
             while (!cursor.isAfter(lastDay)) {
                 val entry = entries[cursor.toEpochDay()]
                 val c = entry?.cost ?: 0L
+                val d = entry?.due ?: 0L
                 val i = entry?.income ?: 0L
                 monthCost += c
+                monthDue += d
                 monthIncome += i
                 rows.add(
                     DayRow(
                         date = cursor,
                         cost = c,
+                        due = d,
                         income = i,
                         isToday = cursor == today
                     )
@@ -85,6 +91,7 @@ object MonthLogic {
                     isCurrentMonth = ym == currentMonth,
                     rows = rows,
                     totalCost = monthCost,
+                    totalDue = monthDue,
                     totalIncome = monthIncome
                 )
             )

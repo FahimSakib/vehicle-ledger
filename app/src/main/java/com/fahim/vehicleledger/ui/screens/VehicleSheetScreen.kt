@@ -81,7 +81,12 @@ private sealed interface SheetItem {
         override val key = "ch-$yearMonth"
     }
 
-    data class EntryRow(val row: DayRow, val monthCost: Long, val monthIncome: Long) : SheetItem {
+    data class EntryRow(
+        val row: DayRow,
+        val monthCost: Long,
+        val monthDue: Long,
+        val monthIncome: Long
+    ) : SheetItem {
         override val key = "r-${row.date.toEpochDay()}"
     }
 
@@ -94,7 +99,7 @@ private sealed interface SheetItem {
  * Full-height Excel-style ledger screen:
  * - No footer button or wasted chrome; fills screen edge-to-edge.
  * - No Opening Balance banner (belongs inside Edit Vehicle dialog).
- * - Consistent order everywhere: Net | Cost | Income, columns Date | Cost | Income.
+ * - Consistent order everywhere: Net | Cost | Due | Income, columns Date | Cost | Due | Income.
  * - Single-state Expand all / Collapse all toggle (current month always stays expanded).
  * - Auto-scrolls directly to Today on first open + Today jump button anytime.
  * - Debounced auto-save on input, immediate flush on focus loss or leaving screen.
@@ -107,8 +112,9 @@ fun VehicleSheetScreen(
     today: LocalDate,
     onBack: () -> Unit,
     onEditVehicle: () -> Unit,
-    onCostChanged: (dateEpochDay: Long, newCost: Long, fallbackIncome: Long) -> Unit,
-    onIncomeChanged: (dateEpochDay: Long, newIncome: Long, fallbackCost: Long) -> Unit,
+    onCostChanged: (dateEpochDay: Long, newCost: Long, fallbackDue: Long, fallbackIncome: Long) -> Unit,
+    onDueChanged: (dateEpochDay: Long, newDue: Long, fallbackCost: Long, fallbackIncome: Long) -> Unit,
+    onIncomeChanged: (dateEpochDay: Long, newIncome: Long, fallbackCost: Long, fallbackDue: Long) -> Unit,
     onCellFocusLost: (dateEpochDay: Long) -> Unit,
     onFlushAll: () -> Unit
 ) {
@@ -152,7 +158,7 @@ fun VehicleSheetScreen(
             if (isExpanded) {
                 list.add(SheetItem.ColumnHeader(section.yearMonth))
                 for (row in section.rows) {
-                    list.add(SheetItem.EntryRow(row, section.totalCost, section.totalIncome))
+                    list.add(SheetItem.EntryRow(row, section.totalCost, section.totalDue, section.totalIncome))
                 }
                 list.add(SheetItem.MonthSubtotal(section))
             }
@@ -255,12 +261,14 @@ fun VehicleSheetScreen(
             }
         }
 
-        // Summary bar — exact same order as Home and columns: Net | Cost | Income
+        // Summary bar — exact same order as Home and columns: Net | Cost | Due | Income
         LedgerSummaryBar(
             netLabel = strings.net,
             netValue = strings.formatMoney(vehicle.net),
             costLabel = strings.cost,
             costValue = strings.formatMoney(vehicle.totalCost),
+            dueLabel = strings.due,
+            dueValue = strings.formatMoney(vehicle.totalDue),
             incomeLabel = strings.income,
             incomeValue = strings.formatMoney(vehicle.totalIncome),
             compact = true,
@@ -386,10 +394,13 @@ fun VehicleSheetScreen(
                             onFocusHandled = { pendingFocusToday = false },
                             onSelect = { selectedEpochDay = epochDay },
                             onCostChange = { newCost ->
-                                onCostChanged(epochDay, newCost, item.row.income)
+                                onCostChanged(epochDay, newCost, item.row.due, item.row.income)
+                            },
+                            onDueChange = { newDue ->
+                                onDueChanged(epochDay, newDue, item.row.cost, item.row.income)
                             },
                             onIncomeChange = { newIncome ->
-                                onIncomeChanged(epochDay, newIncome, item.row.cost)
+                                onIncomeChanged(epochDay, newIncome, item.row.cost, item.row.due)
                             },
                             onBlur = {
                                 onCellFocusLost(epochDay)
@@ -456,12 +467,20 @@ private fun MonthHeaderRow(
             )
         }
 
-        // Consistent order: Cost / Income
+        // Consistent order: Cost / Due / Income
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = strings.formatMoney(section.totalCost),
                 style = MaterialTheme.typography.labelMedium.copy(
                     color = c.cost,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum"
+                )
+            )
+            Text(
+                text = strings.formatMoney(section.totalDue),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    color = c.due,
                     fontWeight = FontWeight.SemiBold,
                     fontFeatureSettings = "tnum"
                 )
@@ -501,33 +520,49 @@ private fun SheetColumnHeader(strings: AppStrings) {
                 color = c.muted,
                 fontWeight = FontWeight.SemiBold
             ),
+            maxLines = 1,
             modifier = Modifier
-                .weight(1.05f)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .weight(0.95f)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
         )
         CellDivider()
         Text(
             text = strings.cost,
             style = MaterialTheme.typography.labelMedium.copy(
-                color = c.muted,
+                color = c.cost,
                 fontWeight = FontWeight.SemiBold
             ),
             textAlign = TextAlign.End,
+            maxLines = 1,
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+        )
+        CellDivider()
+        Text(
+            text = strings.due,
+            style = MaterialTheme.typography.labelMedium.copy(
+                color = c.due,
+                fontWeight = FontWeight.SemiBold
+            ),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp, vertical = 8.dp)
         )
         CellDivider()
         Text(
             text = strings.income,
             style = MaterialTheme.typography.labelMedium.copy(
-                color = c.muted,
+                color = c.income,
                 fontWeight = FontWeight.SemiBold
             ),
             textAlign = TextAlign.End,
+            maxLines = 1,
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 8.dp, vertical = 8.dp)
         )
     }
 }
@@ -541,6 +576,7 @@ private fun ExcelEntryRow(
     onFocusHandled: () -> Unit,
     onSelect: () -> Unit,
     onCostChange: (Long) -> Unit,
+    onDueChange: (Long) -> Unit,
     onIncomeChange: (Long) -> Unit,
     onBlur: () -> Unit
 ) {
@@ -568,7 +604,7 @@ private fun ExcelEntryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .height(48.dp)
             .background(rowBg)
             .clickable(onClick = {
                 onSelect()
@@ -608,43 +644,40 @@ private fun ExcelEntryRow(
             },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Non-editable Date cell
-        Row(
+        // Non-editable Date cell (stacks date + Today label cleanly inside 4-column layout)
+        Column(
             modifier = Modifier
-                .weight(1.05f)
+                .weight(0.95f)
                 .fillMaxHeight()
                 .background(dateBg)
-                .padding(start = 12.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(start = 10.dp, end = 6.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.Start
         ) {
             Text(
                 text = strings.formatDayShort(row.date),
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
+                    lineHeight = 14.sp,
                     color = if (row.isToday || isSelected) c.ink else c.muted,
                     fontWeight = if (row.isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
                     fontFeatureSettings = "tnum"
                 ),
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
             if (row.isToday) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(c.primary)
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
-                ) {
-                    Text(
-                        text = strings.today,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            color = c.onPrimary,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    text = strings.today,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        color = c.primary,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
 
@@ -660,6 +693,23 @@ private fun ExcelEntryRow(
             onAmountChange = onCostChange,
             onBlur = onBlur,
             focusRequester = costFocusRequester,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+        )
+
+        CellDivider()
+
+        // Due editable cell
+        AmountCell(
+            strings = strings,
+            amount = row.due,
+            accentColor = c.due,
+            imeAction = ImeAction.Next,
+            onFocused = onSelect,
+            onAmountChange = onDueChange,
+            onBlur = onBlur,
+            focusRequester = null,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
@@ -722,7 +772,7 @@ private fun AmountCell(
                     it
                 }
             }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 8.dp),
         contentAlignment = Alignment.CenterEnd
     ) {
         BasicTextField(
@@ -735,7 +785,7 @@ private fun AmountCell(
             singleLine = true,
             textStyle = TextStyle(
                 color = if (fieldValue.text.isEmpty()) c.muted else accentColor,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 fontWeight = if (fieldValue.text.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
                 textAlign = TextAlign.End,
                 fontFeatureSettings = "tnum"
@@ -769,7 +819,7 @@ private fun AmountCell(
                         Text(
                             text = "—",
                             color = c.muted.copy(alpha = 0.55f),
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             textAlign = TextAlign.End
                         )
                     }
@@ -804,38 +854,63 @@ private fun MonthSubtotalRow(
         Text(
             text = strings.monthTotal,
             style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 11.5.sp,
                 color = c.ink,
                 fontWeight = FontWeight.Bold
             ),
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier
-                .weight(1.05f)
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .weight(0.95f)
+                .padding(horizontal = 10.dp, vertical = 10.dp)
         )
         CellDivider()
         Text(
             text = strings.formatMoney(section.totalCost),
             style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 11.5.sp,
                 color = c.cost,
                 fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "tnum"
             ),
             textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 10.dp, vertical = 10.dp)
+                .padding(horizontal = 8.dp, vertical = 10.dp)
+        )
+        CellDivider()
+        Text(
+            text = strings.formatMoney(section.totalDue),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 11.5.sp,
+                color = c.due,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum"
+            ),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp, vertical = 10.dp)
         )
         CellDivider()
         Text(
             text = strings.formatMoney(section.totalIncome),
             style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 11.5.sp,
                 color = c.income,
                 fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "tnum"
             ),
             textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 10.dp, vertical = 10.dp)
+                .padding(horizontal = 8.dp, vertical = 10.dp)
         )
     }
     Spacer(modifier = Modifier.height(6.dp))

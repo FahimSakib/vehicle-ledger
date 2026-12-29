@@ -221,18 +221,35 @@ private fun ArchivedVehicleCard(
     val c = DuskThemeTokens.colors
     DuskPlate {
         Column(modifier = Modifier.padding(14.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = vehicle.name,
-                    style = MaterialTheme.typography.titleMedium.copy(color = c.ink),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = vehicle.tokenNumber,
-                    style = MaterialTheme.typography.labelMedium.copy(color = c.muted),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = vehicle.name,
+                        style = MaterialTheme.typography.titleMedium.copy(color = c.ink),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = vehicle.tokenNumber,
+                        style = MaterialTheme.typography.labelMedium.copy(color = c.muted),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                com.fahim.vehicleledger.ui.components.DueCapsule(
+                    label = strings.due,
+                    amountText = strings.formatMoney(vehicle.totalDue),
+                    hasDue = vehicle.totalDue > 0L
                 )
             }
 

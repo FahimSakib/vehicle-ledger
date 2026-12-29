@@ -124,8 +124,8 @@ fun LanguagePill(
 
 /**
  * Consistent summary bar order app-wide:
- *   Left: Net    |    Right: Cost  |  Income
- * Matches the Excel sheet column order (Date | Cost | Income) so the eye never flips.
+ *   Left: Net    |    Right: Cost  |  Due  |  Income
+ * Matches the Excel sheet column order (Date | Cost | Due | Income) so the eye never flips.
  */
 @Composable
 fun LedgerSummaryBar(
@@ -133,6 +133,8 @@ fun LedgerSummaryBar(
     netValue: String,
     costLabel: String,
     costValue: String,
+    dueLabel: String,
+    dueValue: String,
     incomeLabel: String,
     incomeValue: String,
     compact: Boolean = false,
@@ -152,14 +154,16 @@ fun LedgerSummaryBar(
                     strokeWidth = 1.dp.toPx()
                 )
             }
-            .padding(horizontal = 16.dp, vertical = if (compact) 10.dp else 12.dp),
+            .padding(horizontal = 14.dp, vertical = if (compact) 10.dp else 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom
     ) {
-        Column {
+        Column(modifier = Modifier.padding(end = 8.dp)) {
             Text(
                 text = netLabel,
-                style = MaterialTheme.typography.labelSmall.copy(color = c.muted)
+                style = MaterialTheme.typography.labelSmall.copy(color = c.muted),
+                maxLines = 1,
+                softWrap = false
             )
             Text(
                 text = netValue,
@@ -168,45 +172,81 @@ fun LedgerSummaryBar(
                     fontWeight = FontWeight.Bold,
                     color = netValueColor,
                     fontFeatureSettings = "tnum"
-                )
+                ),
+                maxLines = 1,
+                softWrap = false
             )
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = costLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(color = c.muted),
-                    textAlign = TextAlign.End
-                )
-                Text(
-                    text = costValue,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = c.cost,
-                        fontFeatureSettings = "tnum"
-                    )
-                )
-            }
-
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = incomeLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(color = c.muted),
-                    textAlign = TextAlign.End
-                )
-                Text(
-                    text = incomeValue,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = c.income,
-                        fontFeatureSettings = "tnum"
-                    )
-                )
-            }
+            SummaryMetric(label = costLabel, value = costValue, color = c.cost)
+            SummaryMetric(label = dueLabel, value = dueValue, color = c.due)
+            SummaryMetric(label = incomeLabel, value = incomeValue, color = c.income)
         }
+    }
+}
+
+@Composable
+private fun SummaryMetric(
+    label: String,
+    value: String,
+    color: Color
+) {
+    val c = DuskThemeTokens.colors
+    Column(horizontalAlignment = Alignment.End) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(color = c.muted),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = color,
+                fontFeatureSettings = "tnum"
+            ),
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+/**
+ * Single Due capsule shared across active and archived vehicle cards.
+ * Always shown (Option 1): teal when due > 0, muted when due == 0.
+ */
+@Composable
+fun DueCapsule(
+    label: String,
+    amountText: String,
+    hasDue: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val c = DuskThemeTokens.colors
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(c.wellSurface)
+            .border(1.dp, c.border, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "$label $amountText",
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = if (hasDue) c.due else c.muted,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"
+            ),
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }

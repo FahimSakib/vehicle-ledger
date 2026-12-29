@@ -310,11 +310,14 @@ private fun VehicleLedgerRoot(vm: LedgerViewModel) {
                                 today = today,
                                 onBack = { currentRoute = Route.HOME },
                                 onEditVehicle = { editingVehicle = currentVehicle },
-                                onCostChanged = { epochDay, newCost, fallbackIncome ->
-                                    vm.scheduleSaveCost(currentVehicle.id, epochDay, newCost, fallbackIncome)
+                                onCostChanged = { epochDay, newCost, fallbackDue, fallbackIncome ->
+                                    vm.scheduleSaveCost(currentVehicle.id, epochDay, newCost, fallbackDue, fallbackIncome)
                                 },
-                                onIncomeChanged = { epochDay, newIncome, fallbackCost ->
-                                    vm.scheduleSaveIncome(currentVehicle.id, epochDay, newIncome, fallbackCost)
+                                onDueChanged = { epochDay, newDue, fallbackCost, fallbackIncome ->
+                                    vm.scheduleSaveDue(currentVehicle.id, epochDay, newDue, fallbackCost, fallbackIncome)
+                                },
+                                onIncomeChanged = { epochDay, newIncome, fallbackCost, fallbackDue ->
+                                    vm.scheduleSaveIncome(currentVehicle.id, epochDay, newIncome, fallbackCost, fallbackDue)
                                 },
                                 onCellFocusLost = { epochDay ->
                                     vm.flushEntryNow(currentVehicle.id, epochDay)

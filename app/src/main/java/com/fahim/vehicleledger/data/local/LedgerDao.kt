@@ -21,8 +21,9 @@ interface LedgerDao {
             v.start_date_epoch_day,
             v.is_archived,
             COALESCE(SUM(CASE WHEN e.is_deleted = 0 THEN e.cost ELSE 0 END), 0) AS daily_cost_sum,
+            COALESCE(SUM(CASE WHEN e.is_deleted = 0 THEN e.due ELSE 0 END), 0) AS daily_due_sum,
             COALESCE(SUM(CASE WHEN e.is_deleted = 0 THEN e.income ELSE 0 END), 0) AS daily_income_sum,
-            COUNT(CASE WHEN e.is_deleted = 0 AND (e.cost != 0 OR e.income != 0) THEN 1 END) AS daily_entry_count
+            COUNT(CASE WHEN e.is_deleted = 0 AND (e.cost != 0 OR e.due != 0 OR e.income != 0) THEN 1 END) AS daily_entry_count
         FROM vehicles v
         LEFT JOIN daily_entries e ON e.vehicle_id = v.id
         WHERE v.is_archived = :archived AND v.is_deleted = 0
@@ -44,8 +45,9 @@ interface LedgerDao {
             v.start_date_epoch_day,
             v.is_archived,
             COALESCE(SUM(CASE WHEN e.is_deleted = 0 THEN e.cost ELSE 0 END), 0) AS daily_cost_sum,
+            COALESCE(SUM(CASE WHEN e.is_deleted = 0 THEN e.due ELSE 0 END), 0) AS daily_due_sum,
             COALESCE(SUM(CASE WHEN e.is_deleted = 0 THEN e.income ELSE 0 END), 0) AS daily_income_sum,
-            COUNT(CASE WHEN e.is_deleted = 0 AND (e.cost != 0 OR e.income != 0) THEN 1 END) AS daily_entry_count
+            COUNT(CASE WHEN e.is_deleted = 0 AND (e.cost != 0 OR e.due != 0 OR e.income != 0) THEN 1 END) AS daily_entry_count
         FROM vehicles v
         LEFT JOIN daily_entries e ON e.vehicle_id = v.id
         WHERE v.id = :vehicleId AND v.is_deleted = 0
@@ -63,7 +65,7 @@ interface LedgerDao {
     @Query("SELECT * FROM daily_entries WHERE vehicle_id = :vehicleId AND date_epoch_day = :dateEpochDay LIMIT 1")
     suspend fun getEntryOnce(vehicleId: Long, dateEpochDay: Long): DailyEntryEntity?
 
-    @Query("SELECT COUNT(*) FROM daily_entries WHERE vehicle_id = :vehicleId AND is_deleted = 0 AND (cost != 0 OR income != 0)")
+    @Query("SELECT COUNT(*) FROM daily_entries WHERE vehicle_id = :vehicleId AND is_deleted = 0 AND (cost != 0 OR due != 0 OR income != 0)")
     suspend fun countNonZeroEntries(vehicleId: Long): Int
 
     @Insert
@@ -164,6 +166,7 @@ interface LedgerDao {
         WHERE vehicle_id = :vehicleId
           AND date_epoch_day = :dateEpochDay
           AND cost_updated_at = :pushedCostTs
+          AND due_updated_at = :pushedDueTs
           AND income_updated_at = :pushedIncomeTs
         """
     )
@@ -171,10 +174,11 @@ interface LedgerDao {
         vehicleId: Long,
         dateEpochDay: Long,
         pushedCostTs: Long,
+        pushedDueTs: Long,
         pushedIncomeTs: Long
     )
 
-    @Query("DELETE FROM daily_entries WHERE dirty = 0 AND is_deleted = 1 AND cost = 0 AND income = 0")
+    @Query("DELETE FROM daily_entries WHERE dirty = 0 AND is_deleted = 1 AND cost = 0 AND due = 0 AND income = 0")
     suspend fun purgeSyncedEmptyEntries()
 
     @Query("DELETE FROM vehicles WHERE dirty = 0 AND is_deleted = 1")

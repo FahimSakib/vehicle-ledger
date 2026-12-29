@@ -678,7 +678,7 @@ class LedgerViewModel(
         pendingValues.clear()
         var changed = false
         for (item in snapshot) {
-            if (ledgerRepo.saveDailyEntry(item.vehicleId, item.dateEpochDay, item.cost, item.income)) {
+            if (ledgerRepo.saveDailyEntry(item.vehicleId, item.dateEpochDay, item.cost, item.due, item.income)) {
                 changed = true
             }
         }
@@ -760,8 +760,14 @@ class LedgerViewModel(
     private val _today = MutableStateFlow(LocalDate.now())
     val today: StateFlow<LocalDate> = _today.asStateFlow()
 
-    // Pending debounced cell writes: key = Pair(vehicleId, dateEpochDay), value = Pair(cost, income)
-    private data class PendingEntry(val vehicleId: Long, val dateEpochDay: Long, val cost: Long, val income: Long)
+    // Pending debounced cell writes: key = Pair(vehicleId, dateEpochDay)
+    private data class PendingEntry(
+        val vehicleId: Long,
+        val dateEpochDay: Long,
+        val cost: Long,
+        val due: Long,
+        val income: Long
+    )
 
     private val pendingJobs = ConcurrentHashMap<Pair<Long, Long>, Job>()
     private val pendingValues = ConcurrentHashMap<Pair<Long, Long>, PendingEntry>()
@@ -850,28 +856,64 @@ class LedgerViewModel(
         }
     }
 
-    fun scheduleSaveCost(vehicleId: Long, dateEpochDay: Long, cost: Long, fallbackIncome: Long) {
+    fun scheduleSaveCost(
+        vehicleId: Long,
+        dateEpochDay: Long,
+        cost: Long,
+        fallbackDue: Long,
+        fallbackIncome: Long
+    ) {
         val key = vehicleId to dateEpochDay
-        val income = pendingValues[key]?.income ?: fallbackIncome
-        scheduleSaveEntry(vehicleId, dateEpochDay, cost, income)
+        val existing = pendingValues[key]
+        val due = existing?.due ?: fallbackDue
+        val income = existing?.income ?: fallbackIncome
+        scheduleSaveEntry(vehicleId, dateEpochDay, cost, due, income)
     }
 
-    fun scheduleSaveIncome(vehicleId: Long, dateEpochDay: Long, income: Long, fallbackCost: Long) {
+    fun scheduleSaveDue(
+        vehicleId: Long,
+        dateEpochDay: Long,
+        due: Long,
+        fallbackCost: Long,
+        fallbackIncome: Long
+    ) {
         val key = vehicleId to dateEpochDay
-        val cost = pendingValues[key]?.cost ?: fallbackCost
-        scheduleSaveEntry(vehicleId, dateEpochDay, cost, income)
+        val existing = pendingValues[key]
+        val cost = existing?.cost ?: fallbackCost
+        val income = existing?.income ?: fallbackIncome
+        scheduleSaveEntry(vehicleId, dateEpochDay, cost, due, income)
     }
 
-    private fun scheduleSaveEntry(vehicleId: Long, dateEpochDay: Long, cost: Long, income: Long) {
+    fun scheduleSaveIncome(
+        vehicleId: Long,
+        dateEpochDay: Long,
+        income: Long,
+        fallbackCost: Long,
+        fallbackDue: Long
+    ) {
         val key = vehicleId to dateEpochDay
-        val entry = PendingEntry(vehicleId, dateEpochDay, cost, income)
+        val existing = pendingValues[key]
+        val cost = existing?.cost ?: fallbackCost
+        val due = existing?.due ?: fallbackDue
+        scheduleSaveEntry(vehicleId, dateEpochDay, cost, due, income)
+    }
+
+    private fun scheduleSaveEntry(
+        vehicleId: Long,
+        dateEpochDay: Long,
+        cost: Long,
+        due: Long,
+        income: Long
+    ) {
+        val key = vehicleId to dateEpochDay
+        val entry = PendingEntry(vehicleId, dateEpochDay, cost, due, income)
         pendingValues[key] = entry
         pendingJobs[key]?.cancel()
         pendingJobs[key] = viewModelScope.launch {
             delay(280L)
             val latest = pendingValues.remove(key) ?: return@launch
             pendingJobs.remove(key)
-            if (ledgerRepo.saveDailyEntry(latest.vehicleId, latest.dateEpochDay, latest.cost, latest.income)) {
+            if (ledgerRepo.saveDailyEntry(latest.vehicleId, latest.dateEpochDay, latest.cost, latest.due, latest.income)) {
                 onLocalDataChanged(debounceMs = 2_500L)
             }
         }
@@ -883,7 +925,7 @@ class LedgerViewModel(
         val pending = pendingValues.remove(key) ?: return
         viewModelScope.launch {
             withContext(NonCancellable) {
-                if (ledgerRepo.saveDailyEntry(pending.vehicleId, pending.dateEpochDay, pending.cost, pending.income)) {
+                if (ledgerRepo.saveDailyEntry(pending.vehicleId, pending.dateEpochDay, pending.cost, pending.due, pending.income)) {
                     schedulePushIfEligible()
                     onLocalDataChanged(debounceMs = 2_000L)
                 }
@@ -901,7 +943,7 @@ class LedgerViewModel(
             withContext(NonCancellable) {
                 var changed = false
                 for (item in snapshot) {
-                    if (ledgerRepo.saveDailyEntry(item.vehicleId, item.dateEpochDay, item.cost, item.income)) {
+                    if (ledgerRepo.saveDailyEntry(item.vehicleId, item.dateEpochDay, item.cost, item.due, item.income)) {
                         changed = true
                     }
                 }
@@ -918,7 +960,7 @@ class LedgerViewModel(
         for (key in matchingKeys) {
             pendingJobs.remove(key)?.cancel()
             val pending = pendingValues.remove(key) ?: continue
-            ledgerRepo.saveDailyEntry(pending.vehicleId, pending.dateEpochDay, pending.cost, pending.income)
+            ledgerRepo.saveDailyEntry(pending.vehicleId, pending.dateEpochDay, pending.cost, pending.due, pending.income)
         }
     }
 

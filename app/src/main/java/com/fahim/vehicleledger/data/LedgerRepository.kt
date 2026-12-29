@@ -106,21 +106,31 @@ class LedgerRepository(private val dao: LedgerDao) {
     /**
      * Returns true if a local change was persisted (so caller can schedule sync).
      */
-    suspend fun saveDailyEntry(vehicleId: Long, dateEpochDay: Long, cost: Long, income: Long): Boolean {
+    suspend fun saveDailyEntry(
+        vehicleId: Long,
+        dateEpochDay: Long,
+        cost: Long,
+        due: Long,
+        income: Long
+    ): Boolean {
         val cleanCost = cost.coerceAtLeast(0L)
+        val cleanDue = due.coerceAtLeast(0L)
         val cleanIncome = income.coerceAtLeast(0L)
         val existing = dao.getEntryOnce(vehicleId, dateEpochDay)
         val now = System.currentTimeMillis()
 
-        if (cleanCost == 0L && cleanIncome == 0L) {
+        if (cleanCost == 0L && cleanDue == 0L && cleanIncome == 0L) {
             if (existing == null || existing.isDeleted) return false
             val costTs = if (existing.cost != 0L) now else existing.costUpdatedAt
+            val dueTs = if (existing.due != 0L) now else existing.dueUpdatedAt
             val incomeTs = if (existing.income != 0L) now else existing.incomeUpdatedAt
             dao.upsertEntry(
                 existing.copy(
                     cost = 0L,
+                    due = 0L,
                     income = 0L,
                     costUpdatedAt = costTs,
+                    dueUpdatedAt = dueTs,
                     incomeUpdatedAt = incomeTs,
                     dirty = true,
                     isDeleted = true
@@ -129,7 +139,11 @@ class LedgerRepository(private val dao: LedgerDao) {
             return true
         }
 
-        if (existing != null && !existing.isDeleted && existing.cost == cleanCost && existing.income == cleanIncome) {
+        if (existing != null && !existing.isDeleted &&
+            existing.cost == cleanCost &&
+            existing.due == cleanDue &&
+            existing.income == cleanIncome
+        ) {
             return false
         }
 
@@ -138,6 +152,12 @@ class LedgerRepository(private val dao: LedgerDao) {
             existing.cost != cleanCost -> now
             existing.isDeleted && cleanCost > 0L -> now
             else -> existing.costUpdatedAt
+        }
+        val dueTs = when {
+            existing == null -> if (cleanDue > 0L) now else 0L
+            existing.due != cleanDue -> now
+            existing.isDeleted && cleanDue > 0L -> now
+            else -> existing.dueUpdatedAt
         }
         val incomeTs = when {
             existing == null -> if (cleanIncome > 0L) now else 0L
@@ -151,8 +171,10 @@ class LedgerRepository(private val dao: LedgerDao) {
                 vehicleId = vehicleId,
                 dateEpochDay = dateEpochDay,
                 cost = cleanCost,
+                due = cleanDue,
                 income = cleanIncome,
                 costUpdatedAt = costTs,
+                dueUpdatedAt = dueTs,
                 incomeUpdatedAt = incomeTs,
                 dirty = true,
                 isDeleted = false
