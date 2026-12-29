@@ -220,7 +220,7 @@ private fun SummaryMetric(
 
 /**
  * Single Due capsule shared across active and archived vehicle cards.
- * Always shown (Option 1): teal when due > 0, muted when due == 0.
+ * Always shown (Option 1 + B): Sage Green 29dp pill, soft faded Sage when due == 0.
  */
 @Composable
 fun DueCapsule(
@@ -230,19 +230,49 @@ fun DueCapsule(
     modifier: Modifier = Modifier
 ) {
     val c = DuskThemeTokens.colors
-    Box(
+    val sage = c.dueCapsule
+    val bgAlpha = when {
+        hasDue && c.isDark -> 0.12f
+        hasDue -> 0.09f
+        c.isDark -> 0.06f
+        else -> 0.04f
+    }
+    val borderAlpha = when {
+        hasDue && c.isDark -> 0.38f
+        hasDue -> 0.32f
+        c.isDark -> 0.20f
+        else -> 0.18f
+    }
+    val contentColor = if (hasDue) sage else sage.copy(alpha = 0.68f)
+
+    Row(
         modifier = modifier
+            .height(29.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(c.wellSurface)
-            .border(1.dp, c.border, RoundedCornerShape(999.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center
+            .background(sage.copy(alpha = bgAlpha))
+            .border(1.dp, sage.copy(alpha = borderAlpha), RoundedCornerShape(999.dp))
+            .padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Text(
-            text = "$label $amountText",
-            style = MaterialTheme.typography.labelSmall.copy(
-                color = if (hasDue) c.due else c.muted,
-                fontWeight = FontWeight.SemiBold,
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+                color = contentColor,
+                fontWeight = FontWeight.Medium
+            ),
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = amountText,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+                color = contentColor,
+                fontWeight = if (hasDue) FontWeight.Bold else FontWeight.SemiBold,
                 fontFeatureSettings = "tnum"
             ),
             maxLines = 1,
